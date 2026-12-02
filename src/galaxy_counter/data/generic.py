@@ -217,3 +217,107 @@ class GenericPairsDataset(Dataset):
         a = self.base._prep(f["images_a"][row], self.base.survey_names[0])
         b = self.base._prep(f["images_b"][row], self.base.survey_names[1])
         return a, b, {"idx": int(idx), "row": row}
+
+
+def check_generic_h5(h5_path: str, sample: int = 256) -> list[tuple[str, str]]:
+    """Check a file against the generic layout. Returns a list of (level, message).
+
+    ``level`` is "error" (training will fail or be wrong), "warning" or "info".
+    Run from the command line with ``python -m galaxy_counter.data.generic --check FILE``.
+    """
+    out: list[tuple[str, str]] = []
+    err = lambda m: out.append(("error", m))  # noqa: E731
+    warn = lambda m: out.append(("warning", m))  # noqa: E731
+    info = lambda m: out.append(("info", m))  # noqa: E731
+
+    with h5py.File(h5_path, "r") as f:
+        missing = [k for k in ("images_a", "images_b", "neighbor_idx_a", "neighbor_idx_b") if k not in f]
+        if missing:
+            err(f"missing datasets: {missing}")
+            return out
+        sa, sb = f["images_a"].shape, f["images_b"].shape
+        if len(sa) != 4:
+            err(f"images_a must be (N, C, H, W); got {sa}")
+            return out
+        if sa != sb:
+            err(f"images_a {sa} and images_b {sb} must have the same shape (same N, channels and size)")
+            return out
+        n, c, h, w = sa
+        if h != w:
+            err(f"images must be square; got {h}x{w}")
+        info(f"{n} rows, {c} channels, {h}x{w} pixels -> model in_channels=cond_channels={c}, image_size={h}")
+        if h < 32:
+            warn(f"{h}x{h} images give the ResNet-18 encoder a 1x1 map (1 token); 32-48 px is the tested range")
+
+        has = {}
+        for key in ("a", "b"):
+            has[key] = f[f"has_{key}"][:].astype(bool) if f"has_{key}" in f else np.ones(n, bool)
+            if f"has_{key}" not in f:
+                info(f"no has_{key}: assuming every row has an instrument-{key.upper()} image")
+        names = f.attrs.get("survey_names", None)
+        if names is None:
+            info("no survey_names attribute: instruments will be called 'a' and 'b'")
+        elif len(names) != 2 or names[0] == names[1]:
+            err(f"survey_names must be two different names; got {list(names)}")
+
+        for key in ("a", "b"):
+            nb = f[f"neighbor_idx_{key}"][:]
+            if nb.ndim != 2 or nb.shape[0] != n:
+                err(f"neighbor_idx_{key} must be (N, K) with N={n}; got {nb.shape}")
+                continue
+            if nb.dtype.kind not in "iu":
+                err(f"neighbor_idx_{key} must be integer; got {nb.dtype}")
+                continue
+            valid = nb >= 0
+            if (nb < -1).any() or (nb >= n).any():
+                err(f"neighbor_idx_{key} has values outside [-1, {n - 1}]")
+                continue
+            rows = np.repeat(np.arange(n)[:, None], nb.shape[1], axis=1)
+            if (valid & (nb == rows)).any():
+                err(f"neighbor_idx_{key}: some rows list themselves as a neighbour")
+            if valid.any() and not has[key][nb[valid]].all():
+                err(f"neighbor_idx_{key} points to rows without an instrument-{key.upper()} image (has_{key} False)")
+            counts = valid.sum(1)
+            info(f"neighbor_idx_{key}: K={nb.shape[1]} slots, median {int(np.median(counts))} valid neighbours per row")
+
+        good = has["a"] & has["b"]
+        for key in ("a", "b"):
+            good &= (f[f"neighbor_idx_{key}"][:] >= 0).any(axis=1)
+        n_anchor = int(good.sum())
+        (info if n_anchor else err)(f"{n_anchor} training anchors (both views + neighbours on both sides)")
+
+        rng = np.random.default_rng(0)
+        for key in ("a", "b"):
+            rows_k = np.flatnonzero(has[key])
+            if len(rows_k) == 0:
+                err(f"no rows have an instrument-{key.upper()} image")
+                continue
+            pick = np.sort(rng.choice(rows_k, size=min(sample, len(rows_k)), replace=False))
+            x = f[f"images_{key}"][pick]
+            if not np.isfinite(x).all():
+                err(f"images_{key} contains NaN or inf (checked {len(pick)} rows); replace them before training")
+            else:
+                info(f"images_{key}: mean {x.mean():.3g}, std {x.std():.3g} over {len(pick)} rows")
+
+        labels = [k for k, d in f.items() if isinstance(d, h5py.Dataset) and d.shape == (n,)
+                  and k not in ("has_a", "has_b") and d.dtype.kind in "iufb"]
+        info(f"{len(labels)} catalogue columns usable as probe labels" + (f": {labels[:12]}" if labels else ""))
+    return out
+
+
+def main(argv=None) -> None:
+    import argparse
+
+    ap = argparse.ArgumentParser(description="Check a file in the generic two-instrument layout.")
+    ap.add_argument("--check", required=True, metavar="FILE")
+    args = ap.parse_args(argv)
+    report = check_generic_h5(args.check)
+    for level, msg in report:
+        print(f"[{level:7s}] {msg}")
+    n_err = sum(level == "error" for level, _ in report)
+    print("OK" if n_err == 0 else f"{n_err} error(s)")
+    raise SystemExit(1 if n_err else 0)
+
+
+if __name__ == "__main__":
+    main()

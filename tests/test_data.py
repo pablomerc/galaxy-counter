@@ -61,3 +61,19 @@ def test_sky_neighbors_stay_within_radius():
         assert np.all(np.diff(dist[i][: len(nb)]) >= 0)  # sorted by distance
     g = group_neighbors(np.repeat([0, 1], 10), k=3)
     assert (g >= 0).all() and all(((g[i] < 10) == (i < 10)).all() and i not in g[i] for i in range(20))
+
+
+def test_checker_accepts_toy_and_flags_problems(generic_h5, tmp_path):
+    import shutil
+
+    from galaxy_counter.data.generic import check_generic_h5
+
+    assert not [m for lvl, m in check_generic_h5(str(generic_h5)) if lvl == "error"]
+    bad = tmp_path / "bad.h5"
+    shutil.copy(generic_h5, bad)
+    with h5py.File(bad, "r+") as f:
+        nb = f["neighbor_idx_a"][:]
+        nb[0, 0] = 0  # row 0 lists itself
+        f["neighbor_idx_a"][...] = nb
+    errors = [m for lvl, m in check_generic_h5(str(bad)) if lvl == "error"]
+    assert any("themselves" in m for m in errors)
