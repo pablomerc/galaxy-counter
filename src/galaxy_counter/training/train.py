@@ -20,13 +20,13 @@ import pytorch_lightning as pl
 from pytorch_lightning.loggers import WandbLogger
 from pytorch_lightning.callbacks import ModelCheckpoint
 
-from galaxy_counter.neighbors import (
+from galaxy_counter.data.neighbors import (
     NeighborsDataset,
     NeighborsPrecomputedDataset,
     simple_collate,
     collate_neighbors,
 )
-from galaxy_counter.models.double_train_fm_neighbors import (
+from galaxy_counter.models.flow_matching import (
     ConditionalFlowMatchingModule,
 )
 

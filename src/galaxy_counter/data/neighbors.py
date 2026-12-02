@@ -3,7 +3,7 @@ Neighbors dataset for HSC/Legacy triplets (target, same-galaxy, same-instrument 
 
 Use from a training script:
 
-  from galaxy_counter.neighbors import (
+  from galaxy_counter.data.neighbors import (
       NeighborsDataset,
       NeighborsDatasetRawRAM,
       collate_neighbors,
@@ -24,8 +24,8 @@ Use from a training script:
 
 import time
 
-from galaxy_counter.preprocessing.image_preprocessing import preprocess_image_v2
-from galaxy_counter.data import zoom_legacy_image
+from galaxy_counter.data.preprocessing import preprocess_image_v2
+from galaxy_counter.data.transforms import zoom_legacy_image
 
 import h5py
 import numpy as np

@@ -28,11 +28,12 @@ from torch.utils.data import DataLoader as TorchDataLoader, Subset
 _here = Path(__file__).resolve().parent
 _repo_root = _here.parents[4]
 
-from galaxy_counter.baseline.dual_encoder_contrastive import (
+from galaxy_counter.baselines.contrastive.model import (
     DualEncoderContrastiveModule,
 )
-from galaxy_counter.data import HSCLegacyDatasetZoom, zoom_legacy_image
-from galaxy_counter.neighbors import NeighborsSimpleDataset
+from galaxy_counter.data.paired import HSCLegacyDatasetZoom
+from galaxy_counter.data.transforms import zoom_legacy_image
+from galaxy_counter.data.neighbors import NeighborsSimpleDataset
 
 
 # MMU

@@ -114,7 +114,7 @@ def main():
     p.add_argument("--suffix", default=None, help="Suffix for output filename (default: from checkpoint dir)")
     args = p.parse_args()
 
-    from galaxy_counter.neighbors import NeighborsSimpleDataset
+    from galaxy_counter.data.neighbors import NeighborsSimpleDataset
 
     full_dataset = NeighborsSimpleDataset(hdf5_path=NEIGHBORS_HDF5)
     n_total = len(full_dataset)

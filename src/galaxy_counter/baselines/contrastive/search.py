@@ -18,7 +18,7 @@ from sklearn.neighbors import NearestNeighbors
 
 _here = Path(__file__).resolve().parent
 
-from galaxy_counter.neighbors import NeighborsSimpleDataset
+from galaxy_counter.data.neighbors import NeighborsSimpleDataset
 
 NEIGHBORS_HDF5 = os.getenv(
     "GALAXY_COUNTER_NEIGHBORS_H5",

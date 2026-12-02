@@ -39,7 +39,7 @@ import torch
 from matplotlib.lines import Line2D
 
 _here = Path(__file__).resolve().parent
-from galaxy_counter.preprocessing.image_preprocessing import CenterCrop
+from galaxy_counter.data.preprocessing import CenterCrop
 
 
 # ---------------------------------------------------------------------------

@@ -21,8 +21,8 @@ from torch.utils.data import DataLoader as TorchDataLoader, Subset
 
 _here = Path(__file__).resolve().parent
 
-from galaxy_counter.neighbors import NeighborsSimpleDataset
-from galaxy_counter.baseline.dual_encoder_contrastive import (
+from galaxy_counter.data.neighbors import NeighborsSimpleDataset
+from galaxy_counter.baselines.contrastive.model import (
     DualEncoderContrastiveModule,
 )
 

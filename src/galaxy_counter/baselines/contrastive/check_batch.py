@@ -4,10 +4,10 @@ import torch
 
 from torch.utils.data import DataLoader
 
-from galaxy_counter.baseline.dual_encoder_contrastive import (
+from galaxy_counter.baselines.contrastive.model import (
     DualEncoderContrastiveModule,
 )
-from galaxy_counter.neighbors import NeighborsPrecomputedDataset, simple_collate
+from galaxy_counter.data.neighbors import NeighborsPrecomputedDataset, simple_collate
 
 
 TEST_PRECOMPUTED_H5 = Path(

@@ -211,7 +211,7 @@ def _load_metadata_mmu(metadata_path, idx_list, metadata_params):
 
 
 def prepare_mmu(checkpoint_path, module_filename, output_dir, device, batch_size, seed, suffix):
-    from data import HSCLegacyDatasetZoom
+    from galaxy_counter.data.paired import HSCLegacyDatasetZoom
     idx_list = list(range(NUM_EXAMPLES_MMU))
     dataset = HSCLegacyDatasetZoom(hdf5_path=HDF5_PATH_MMU, idx_list=idx_list)
     metadata_dict, label_columns = _load_metadata_mmu(METADATA_PATH_MMU, idx_list, METADATA_PARAMS_MMU)
@@ -251,7 +251,7 @@ class LegacyProvabgsDataset(torch.utils.data.Dataset):
         return len(self.actual_h5_rows)
 
     def __getitem__(self, idx):
-        from data import zoom_legacy_image
+        from galaxy_counter.data.transforms import zoom_legacy_image
         index = int(self.actual_h5_rows[idx])
         with h5py.File(PROCESSED_H5_LEGACY, "r") as f:
             hsc_image = torch.from_numpy(f["hsc_images"][index][:]).float()
@@ -420,7 +420,7 @@ def generate_embeddings_neighbors(model, dataset, device, batch_size=256, shuffl
 
 
 def prepare_neighbors(checkpoint_path, module_filename, output_dir, device, batch_size, seed, suffix):
-    from galaxy_counter.neighbors import NeighborsSimpleDataset
+    from galaxy_counter.data.neighbors import NeighborsSimpleDataset
     full_dataset = NeighborsSimpleDataset(hdf5_path=NEIGHBORS_HDF5)
     n_total = len(full_dataset)
     n_use = min(NUM_EXAMPLES_NEIGHBORS, n_total)

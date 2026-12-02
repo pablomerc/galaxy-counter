@@ -40,7 +40,7 @@ def _list_to_str(xs):
 
 def load_images_for_indices(indices, hdf5_path=NEIGHBORS_HDF5):
     """Load (HSC, Legacy) preprocessed images for dataset indices via NeighborsSimpleDataset."""
-    from galaxy_counter.neighbors import NeighborsSimpleDataset
+    from galaxy_counter.data.neighbors import NeighborsSimpleDataset
     dataset = NeighborsSimpleDataset(hdf5_path=hdf5_path)
     hsc_list, leg_list = [], []
     for idx in indices:

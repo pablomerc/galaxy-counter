@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
 set -euo pipefail
-python -m galaxy_counter.downstream.predict_all "$@"
+python -m galaxy_counter.downstream.train_probes "$@"

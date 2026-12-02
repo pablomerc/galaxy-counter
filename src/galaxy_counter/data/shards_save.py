@@ -30,7 +30,7 @@ import torch
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
-from galaxy_counter.neighbors import NeighborsDataset, collate_neighbors
+from galaxy_counter.data.neighbors import NeighborsDataset, collate_neighbors
 
 # ---------------------------------------------------------------------------
 # Configuration — edit these for your dataset
