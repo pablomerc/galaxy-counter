@@ -1,13 +1,18 @@
+# Core (same as pyproject.toml); `pip install -e .` installs these.
 numpy
 pandas
 h5py
-torch
-pytorch-lightning
+pyyaml
+torch>=2.1
+pytorch-lightning>=2.1
+timm
+diffusers
 scikit-learn
 matplotlib
 tqdm
 astropy
-timm
-diffusers
-geomloss
+# Optional: pip install -e ".[all]"
 umap-learn
+scienceplots
+wandb
+geomloss

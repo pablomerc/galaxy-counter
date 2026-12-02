@@ -4,24 +4,45 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "galaxy-counter"
-version = "0.1.0"
-description = "Cleaned galaxy-counter core pipeline extracted from tess-generative"
+version = "0.2.0"
+description = "Disentangle physics from instrument effects in paired multi-instrument images with conditional flow matching"
 readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Pablo Mercader Perez" }]
 requires-python = ">=3.10"
 dependencies = [
   "numpy",
   "pandas",
   "h5py",
-  "torch",
-  "pytorch-lightning",
+  "pyyaml",
+  "torch>=2.1",
+  "pytorch-lightning>=2.1",
+  "timm",
+  "diffusers",
   "scikit-learn",
   "matplotlib",
   "tqdm",
   "astropy",
 ]
 
+[project.optional-dependencies]
+# Validation UMAP grids and publication-style plots.
+viz = ["umap-learn", "scienceplots"]
+# Weights & Biases logging (logger.kind: wandb).
+wandb = ["wandb"]
+# Sinkhorn geometric loss (model.lambda_geometric > 0).
+geometric = ["geomloss"]
+notebooks = ["jupyter", "umap-learn"]
+dev = ["pytest", "nbconvert", "nbformat", "ipykernel"]
+all = ["umap-learn", "scienceplots", "wandb", "geomloss", "jupyter", "pytest", "nbconvert", "nbformat", "ipykernel"]
+
 [tool.setuptools]
-package-dir = {"" = "src"}
+package-dir = { "" = "src" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::UserWarning", "ignore::DeprecationWarning", "ignore::FutureWarning"]
