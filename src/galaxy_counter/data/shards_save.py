@@ -1,22 +1,25 @@
-"""
-Iterate through a NeighborsDataset and write pre-baked, pre-padded batches to
-compressed HDF5 shard files.  Each shard stores ~CHUNKS_PER_FILE batches so
-that later reads are purely sequential (no random-access penalty).
+"""Pre-bake training batches into compressed HDF5 shards (fast sequential reads).
 
-After running this script, combine the shards with merge_neighbor_shards.py.
+Reading neighbour images at random positions of a large HDF5 file is slow. This
+script iterates once over a neighbours dataset (with several DataLoader workers)
+and writes the already preprocessed, already padded batches into shard files of
+``--chunks-per-file`` batches each. Training then reads them sequentially with
+``NeighborsPrecomputedDataset`` (``data.mode: precomputed``).
 
-Usage
------
-Edit the four constants in the "Configuration" block below, then run:
+Usage::
 
-    python scripts/save_neighbor_shards.py
+    python -m galaxy_counter.data.shards_save --source /data/neighbours_v2.h5 \
+        --out-dir /data/neighbor_batches --max-neighbors 5
+    python -m galaxy_counter.data.shards_merge --in-dir /data/neighbor_batches --out-dir /data
 
-The script will create OUTPUT_DIR if it does not exist and write files named
-    neighbors_shard_0000.h5, neighbors_shard_0001.h5, …
+``--mode generic`` pre-bakes a file in the generic layout instead
+(``galaxy_counter.data.generic``).
 
-If the run crashes mid-way the current buffer is saved as
-    neighbors_shard_XXXX_recovery.h5
-so you do not lose progress.
+Output files are ``neighbors_shard_0000.h5``, ``neighbors_shard_0001.h5``, ... with
+datasets ``targets (N,C,H,W)``, ``samegals (N,C,H,W)``, ``sameins (N,K,C,H,W)``
+(zero-padded to ``K = --max-neighbors``), ``neighbor_masks (N,K)`` and
+``meta_idx``, ``meta_num_same_instrument``, ``meta_survey``. If the run crashes,
+the current buffer is written as ``neighbors_shard_XXXX_recovery.h5``.
 """
 
 import os
@@ -30,23 +33,8 @@ import torch
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
+from galaxy_counter import paths
 from galaxy_counter.data.neighbors import NeighborsDataset, collate_neighbors
-
-# ---------------------------------------------------------------------------
-# Configuration — edit these for your dataset
-#
-# To try this on the HSC × Legacy Survey dataset this repo was built on, use:
-#   SOURCE_H5 = "/work1/jeroenaudenaert/pablomer/data/neighbours_v2.h5"
-#   OUTPUT_DIR = "/work1/jeroenaudenaert/pablomer/data/neighbor_batches"
-# ---------------------------------------------------------------------------
-SOURCE_H5 = "/path/to/neighbours.h5"          # HDF5 built in Step 3
-OUTPUT_DIR = "/path/to/neighbor_batches"       # directory for output shards
-BATCH_SIZE = 64
-NUM_WORKERS = 8      # increase for faster random-read throughput
-CHUNKS_PER_FILE = 50 # batches per shard (~3200 samples at batch_size=64)
-MAX_NEIGHBORS = 5    # must match the value used when building SOURCE_H5
-# ---------------------------------------------------------------------------
-
 
 def save_shard(shard_idx, buffer, save_dir, global_max_neighbors):
     """Write a buffered list of batches to a single HDF5 shard file."""
@@ -97,10 +85,35 @@ def save_shard(shard_idx, buffer, save_dir, global_max_neighbors):
         f.create_dataset("meta_survey",                data=meta_survey)
 
 
-def main():
+def build_dataset(mode: str, source: str, max_neighbors: int, norm: str):
+    if mode == "neighbors":
+        return NeighborsDataset(hdf5_path=source, max_neighbors=max_neighbors)
+    from galaxy_counter.data.generic import GenericNeighborsDataset, compute_norm_stats
+
+    stats = compute_norm_stats(source) if norm == "auto" else None
+    return GenericNeighborsDataset(source, max_neighbors=max_neighbors, norm=stats)
+
+
+def main(argv=None):
+    import argparse
+
+    ap = argparse.ArgumentParser(description="Pre-bake neighbour batches into HDF5 shards.")
+    ap.add_argument("--source", default=None, help="neighbours HDF5 (default: paths 'neighbors_h5')")
+    ap.add_argument("--out-dir", required=True, help="directory for the shard files")
+    ap.add_argument("--mode", choices=["neighbors", "generic"], default="neighbors")
+    ap.add_argument("--max-neighbors", type=int, default=5, help="neighbour slots per sample (paper: 5)")
+    ap.add_argument("--batch-size", type=int, default=64)
+    ap.add_argument("--num-workers", type=int, default=8, help="more workers = faster random reads")
+    ap.add_argument("--chunks-per-file", type=int, default=50, help="batches per shard")
+    ap.add_argument("--norm", choices=["auto", "none"], default="auto", help="generic mode: normalization")
+    args = ap.parse_args(argv)
+
+    SOURCE_H5 = args.source or str(paths.require("neighbors_h5"))
+    OUTPUT_DIR = args.out_dir
+    BATCH_SIZE, NUM_WORKERS, CHUNKS_PER_FILE = args.batch_size, args.num_workers, args.chunks_per_file
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
-    dataset = NeighborsDataset(hdf5_path=SOURCE_H5, max_neighbors=MAX_NEIGHBORS)
+    dataset = build_dataset(args.mode, SOURCE_H5, args.max_neighbors, args.norm)
     dataloader = DataLoader(
         dataset,
         batch_size=BATCH_SIZE,
@@ -109,7 +122,7 @@ def main():
         collate_fn=collate_neighbors,
         drop_last=False,
         persistent_workers=NUM_WORKERS > 0,
-        pin_memory=True,
+        pin_memory=False,
     )
 
     buffer        = []

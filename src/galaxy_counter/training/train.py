@@ -173,7 +173,9 @@ def build_datasets(data_cfg: dict, seed: int):
 
         path = data_cfg["path"] or str(paths.require("precomputed_h5"))
         dataset = NeighborsPrecomputedDataset(path)
-        collate, names = simple_collate, ("hsc", "legacy")
+        # Survey names as written by shards_save (first seen = instrument of the even anchors).
+        seen = tuple(dict.fromkeys(dataset.meta_survey))
+        collate, names = simple_collate, (seen if len(seen) == 2 else ("hsc", "legacy"))
     elif mode in ("neighbors", "neighbors_ram"):
         from galaxy_counter.data.neighbors import NeighborsDataset, NeighborsDatasetRawRAM
 

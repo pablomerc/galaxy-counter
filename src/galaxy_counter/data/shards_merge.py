@@ -1,23 +1,15 @@
-"""
-Combine the HDF5 shard files produced by save_neighbor_shards.py into HDF5
-Virtual Dataset (VDS) files — one for training, one for validation.
+"""Combine shard files into HDF5 Virtual Datasets (VDS): one for training, one for validation.
 
-A VDS is a thin index file (no data is copied).  Once created, h5py and PyTorch
-read through it exactly like a regular HDF5 file, but data is served from the
-underlying shards.
+A VDS is a thin index file: no data is copied, h5py reads through it as if it
+were one big file. Usage::
 
-Usage
------
-Edit the constants in the "Configuration" block below, then run:
+    python -m galaxy_counter.data.shards_merge --in-dir /data/neighbor_batches --out-dir /data
 
-    python scripts/merge_neighbor_shards.py
-
-Outputs
--------
-    OUTPUT_DIR/train_neighbors.vds   — all shards except the last
-    OUTPUT_DIR/val_neighbors.vds     — last shard only
-
-Point GALAXY_COUNTER_PRECOMPUTED_H5 at the train VDS for training.
+writes ``train_neighbors.vds`` (all shards but the last) and ``val_neighbors.vds``
+(the last shard). Point ``precomputed_h5`` (configs/paths.yaml) at the train VDS.
+The training script makes its own validation split from it (``data.val_ratio``),
+so the val VDS is only needed for separate evaluations. Shard paths are stored
+as absolute paths, so do not move the shards after merging.
 """
 
 import glob
@@ -25,14 +17,6 @@ import os
 
 import h5py
 from tqdm import tqdm
-
-# ---------------------------------------------------------------------------
-# Configuration — edit these for your dataset
-# ---------------------------------------------------------------------------
-INPUT_DIR  = "/path/to/neighbor_batches"  # directory with shard files
-OUTPUT_DIR = "/path/to/data"              # where to write the VDS files
-# ---------------------------------------------------------------------------
-
 
 def create_vds(files, output_path):
     """Create a Virtual Dataset that concatenates *files* along the row axis."""
@@ -72,10 +56,19 @@ def create_vds(files, output_path):
     print(f"  Saved {output_path}")
 
 
-def main():
-    files = sorted(glob.glob(os.path.join(INPUT_DIR, "neighbors_shard_*.h5")))
-    if not files:
-        raise FileNotFoundError(f"No shard files found in {INPUT_DIR}")
+def main(argv=None):
+    import argparse
+
+    ap = argparse.ArgumentParser(description="Merge neighbour shards into train/val VDS files.")
+    ap.add_argument("--in-dir", required=True, help="directory with neighbors_shard_*.h5")
+    ap.add_argument("--out-dir", required=True, help="where to write train_neighbors.vds / val_neighbors.vds")
+    args = ap.parse_args(argv)
+    INPUT_DIR, OUTPUT_DIR = args.in_dir, args.out_dir
+
+    files = sorted(os.path.abspath(f) for f in glob.glob(os.path.join(INPUT_DIR, "neighbors_shard_*.h5"))
+                   if not f.endswith("_recovery.h5"))
+    if len(files) < 2:
+        raise FileNotFoundError(f"Need at least 2 shard files in {INPUT_DIR} (found {len(files)})")
 
     print(f"Found {len(files)} shards.")
 
