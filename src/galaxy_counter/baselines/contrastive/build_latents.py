@@ -10,8 +10,8 @@ Outputs the same schema as galaxy_counter.retrieval.build_latents:
   - legacy_instrument_embedding  (encoder_instrument on Legacy)
 """
 
+from galaxy_counter import paths
 import argparse
-import os
 from pathlib import Path
 
 import h5py
@@ -19,17 +19,14 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader as TorchDataLoader, Subset
 
-_here = Path(__file__).resolve().parent
+_default_out = Path(paths.get("output_dir")) / "contrastive_retrieval"
 
 from galaxy_counter.data.neighbors import NeighborsSimpleDataset
 from galaxy_counter.baselines.contrastive.model import (
     DualEncoderContrastiveModule,
 )
 
-NEIGHBORS_HDF5 = os.getenv(
-    "GALAXY_COUNTER_NEIGHBORS_H5",
-    "/data/vision/billf/scratch/pablomer/data/neighbours_v2.h5",
-)
+NEIGHBORS_HDF5 = paths.get("neighbors_h5")
 DEFAULT_MAX_EXAMPLES = 200_000
 
 
@@ -107,7 +104,7 @@ def main():
     if args.suffix is None:
         args.suffix = Path(args.checkpoint).parent.name
     if args.output is None:
-        args.output = _here / f"contrastive_neighbor_latents_{args.suffix}.h5"
+        args.output = _default_out / f"contrastive_neighbor_latents_{args.suffix}.h5"
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with h5py.File(args.output, "w") as f:

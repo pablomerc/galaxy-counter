@@ -15,6 +15,7 @@ Changes:
 Run:
   python -m galaxy_counter.downstream.plot_r2 --suffix zdim16_nogeom_neighbors --output-dir outputs/downstream
 """
+from galaxy_counter import paths
 from pathlib import Path
 import argparse
 import numpy as np
@@ -26,7 +27,7 @@ try:
 except ImportError:
     _HAVE_SCIENCEPLOTS = False
 
-_here = Path(__file__).resolve().parent
+_default_out = Path(paths.get("output_dir")) / "downstream"
 
 # --- Configuration ---
 
@@ -239,7 +240,7 @@ def make_plot(df, out_path, suffix):
 def main():
     p = argparse.ArgumentParser(description="Plot predict_all CSV (v2)")
     p.add_argument("--suffix", default="zdim16_nogeom_neighbors", help="Suffix used in predict_all output")
-    p.add_argument("--output-dir", type=Path, default=_here, help="Directory with CSV and where to write output")
+    p.add_argument("--output-dir", type=Path, default=_default_out, help="Directory with CSV and where to write output")
     args = p.parse_args()
 
     csv_path = args.output_dir / f"predict_all_{args.suffix}.csv"

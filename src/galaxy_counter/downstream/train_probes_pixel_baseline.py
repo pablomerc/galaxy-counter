@@ -12,7 +12,9 @@ r2_baseline, mae_baseline, r2_mean, mae_mean.
 Run:
   python -m galaxy_counter.downstream.train_probes_pixel_baseline --output-dir outputs/downstream
 """
+from galaxy_counter import paths
 import argparse
+from pathlib import Path
 import csv
 import h5py
 import numpy as np
@@ -26,6 +28,8 @@ from pytorch_lightning.callbacks import ModelCheckpoint, EarlyStopping, Learning
 from sklearn.metrics import r2_score, mean_absolute_error, mean_squared_error
 
 from galaxy_counter.downstream import prepare_embeddings as pa
+
+_default_out = Path(paths.get("output_dir")) / "downstream"
 
 # Baseline H5 has a single feature set: use hsc_legacy (16-dim)
 FEATURE_KEY = "features/hsc_legacy"
@@ -301,7 +305,7 @@ def save_results_csv(all_results, output_path):
 
 def main():
     p = argparse.ArgumentParser(description="Predict downstream targets from baseline (mean/std) features")
-    p.add_argument("--output-dir", type=Path, default=_here, help="Directory containing downstream_neighbors_baseline.h5 and where to write CSV")
+    p.add_argument("--output-dir", type=Path, default=_default_out, help="Directory containing downstream_neighbors_baseline.h5 and where to write CSV")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--no-gpu", action="store_true", help="Disable GPU")
     args = p.parse_args()

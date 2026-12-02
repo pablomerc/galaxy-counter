@@ -2,8 +2,8 @@
 Train dual-encoder contrastive baseline on precomputed neighbors data.
 """
 
+from galaxy_counter import paths
 import os
-from pathlib import Path
 from datetime import datetime
 
 # Avoid matplotlib trying to write to non-writable $HOME/.config on cluster nodes.
@@ -24,10 +24,7 @@ from galaxy_counter.baselines.contrastive.model import (
 )
 
 
-PRECOMPUTED_H5 = os.getenv(
-    "GALAXY_COUNTER_PRECOMPUTED_H5",
-    "/data/vision/billf/scratch/pablomer/data/neighbor_batches/neighbours_vds.h5",
-)
+PRECOMPUTED_H5 = paths.get("precomputed_h5")
 VAL_RATIO = 0.05
 BATCH_SIZE = 64
 NUM_WORKERS = 0
@@ -36,7 +33,7 @@ LR = 1e-4
 
 WANDB_PROJECT = "galaxy-contrastive-neighbours-baseline"
 RUN_NAME = "dual-encoder-contrastive-resnet18"
-CHECKPOINT_DIR = os.getenv("GALAXY_COUNTER_CHECKPOINT_DIR", "./outputs/contrastive_baseline")
+CHECKPOINT_DIR = os.path.join(paths.get("checkpoint_dir"), "contrastive_baseline")
 
 
 class VerboseModelCheckpoint(ModelCheckpoint):

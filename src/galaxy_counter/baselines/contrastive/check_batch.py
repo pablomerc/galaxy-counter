@@ -1,3 +1,4 @@
+from galaxy_counter import paths
 from pathlib import Path
 
 import torch
@@ -11,7 +12,7 @@ from galaxy_counter.data.neighbors import NeighborsPrecomputedDataset, simple_co
 
 
 TEST_PRECOMPUTED_H5 = Path(
-    "/data/vision/billf/scratch/pablomer/data/neighbor_batches/neighbors_shard_0000.h5"
+    paths.get("precomputed_h5")
 )
 
 

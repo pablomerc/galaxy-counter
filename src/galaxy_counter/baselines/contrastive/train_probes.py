@@ -8,6 +8,7 @@ Consumes Stage-1 files:
   - downstream_hsc_provabgs_{suffix}.h5
 """
 
+from galaxy_counter import paths
 import argparse
 import csv
 from pathlib import Path
@@ -373,7 +374,7 @@ def plot_objective(df_obj, objective, out_path):
 def main():
     p = argparse.ArgumentParser(description="Predict all downstream objectives for contrastive baseline.")
     p.add_argument("--suffix", required=True, help="Suffix used in prepare stage")
-    p.add_argument("--output-dir", type=Path, default=Path(__file__).resolve().parent,
+    p.add_argument("--output-dir", type=Path, default=Path(paths.get("output_dir")) / "contrastive_downstream",
                    help="Directory containing downstream_*.h5 and where outputs are written")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--no-gpu", action="store_true")

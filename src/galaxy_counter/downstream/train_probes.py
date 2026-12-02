@@ -18,7 +18,9 @@ r2_physics, r2_instrument, r2_untrained, r2_mean, mae_physics, mae_instrument, m
 Run:
   python -m galaxy_counter.downstream.train_probes --suffix zdim16_nogeom_neighbors --output-dir outputs/downstream
 """
+from galaxy_counter import paths
 import argparse
+from pathlib import Path
 import csv
 import h5py
 import numpy as np
@@ -33,6 +35,8 @@ from sklearn.metrics import r2_score, mean_absolute_error, mean_squared_error
 
 # Target lists and embedding keys (must match prepare_all.py and predict_neighbors.py)
 from galaxy_counter.downstream import prepare_embeddings as pa
+
+_default_out = Path(paths.get("output_dir")) / "downstream"
 
 # Which embedding pair to use for each dataset (legacy_hsc = HSC+Legacy concatenated)
 KEY1 = "hsc_legacy_encoder1"
@@ -355,7 +359,7 @@ def save_results_csv(all_results, output_path):
 def main():
     p = argparse.ArgumentParser(description="Predict all downstream targets (real / untrained embeddings + mean baseline)")
     p.add_argument("--suffix", required=True, help="Suffix used in prepare_all (e.g. zdim16_nogeom_neighbors)")
-    p.add_argument("--output-dir", type=Path, default=_here, help="Directory containing the 3 H5s and where to write CSV")
+    p.add_argument("--output-dir", type=Path, default=_default_out, help="Directory containing the 3 H5s and where to write CSV")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--no-gpu", action="store_true", help="Disable GPU")
     args = p.parse_args()

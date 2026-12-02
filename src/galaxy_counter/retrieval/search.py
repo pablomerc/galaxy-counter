@@ -12,12 +12,12 @@ Run:
   python -m galaxy_counter.retrieval.search --latents neighbor_latents_<suffix>.h5
   python -m galaxy_counter.retrieval.search --latents ... --index 5 --out query_5.png
 """
+from galaxy_counter import paths
 from pathlib import Path
 from typing import Optional
 import csv
-import os
 
-_here = Path(__file__).resolve().parent
+_default_out = Path(paths.get("output_dir")) / "retrieval"
 
 import argparse
 import h5py
@@ -25,10 +25,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from sklearn.neighbors import NearestNeighbors
 
-NEIGHBORS_HDF5 = os.getenv(
-    "GALAXY_COUNTER_NEIGHBORS_H5",
-    "/data/vision/billf/scratch/pablomer/data/neighbours_v2.h5",
-)
+NEIGHBORS_HDF5 = paths.get("neighbors_h5")
 K_NEIGHBORS = 30
 N_COLS = 32  # first row: Query HSC and Query Legacy (cols 2, 3); other rows: K_NEIGHBORS images at cols 1..K_NEIGHBORS
 
@@ -269,12 +266,12 @@ def main():
 
     latents_path = Path(args.latents) if args.latents is not None else None
     if latents_path is None:
-        candidates = list(_here.glob("neighbor_latents_*.h5"))
+        candidates = list(_default_out.glob("neighbor_latents_*.h5"))
         if len(candidates) == 1:
             latents_path = candidates[0]
             print(f"Using latents file: {latents_path}")
         elif not candidates:
-            raise FileNotFoundError("No neighbor_latents_*.h5 found in neighbor_search/; run make_latents_all.py first or pass --latents")
+            raise FileNotFoundError("No neighbor_latents_*.h5 found in the default output directory; run make_latents_all.py first or pass --latents")
         else:
             raise FileNotFoundError(f"Multiple neighbor_latents_*.h5 found: {candidates}; pass --latents explicitly")
     if not latents_path.is_file():
@@ -346,7 +343,7 @@ def main():
         leg_phys_images, leg_phys_sources, leg_phys_indices = load_images_for_neighbors(leg_phys_neighbors, args.neighbors_h5)
 
         if out_path is None:
-            out_path = _here / f"query_{query_idx}.png"
+            out_path = _default_out / f"query_{query_idx}.png"
         out_path = Path(out_path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -448,7 +445,7 @@ def main():
         if args.out is not None:
             base_out_dir = Path(args.out)
         else:
-            base_out_dir = _here
+            base_out_dir = _default_out
         base_out_dir.mkdir(parents=True, exist_ok=True)
 
         csv_path = base_out_dir / "neighbors_summary.csv"

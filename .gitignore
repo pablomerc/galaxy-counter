@@ -38,3 +38,8 @@ logs/
 .DS_Store
 .vscode/
 .idea/
+
+# Local configuration and outputs
+configs/paths.yaml
+outputs/
+figures/

@@ -1,9 +1,25 @@
-# Copy to configs/paths.yaml and adapt to your environment.
+# Where galaxy-counter finds your data.
+#
+# Copy this file to configs/paths.yaml (git-ignored) and fill in the keys you need.
+# Each key can also be set with an environment variable GALAXY_COUNTER_<KEY>,
+# e.g. GALAXY_COUNTER_NEIGHBORS_H5=/data/neighbours_v2.h5; the variable wins.
+# Check what is in effect with:  python -m galaxy_counter.paths
+
+# --- training -------------------------------------------------------------
+# Raw neighbours HDF5 (images + same-instrument neighbour indices + catalogue columns).
 neighbors_h5: /path/to/neighbours_v2.h5
-precomputed_neighbors_h5: /path/to/neighbours_vds.h5
+# Pre-baked batches (galaxy_counter.data.shards_save + shards_merge) for fast training.
+precomputed_h5: /path/to/neighbor_batches/train_neighbors.vds
+checkpoint_dir: ./outputs/checkpoints
+
+# --- downstream evaluation (HSC x Legacy only) ----------------------------
 mmu_images_h5: /path/to/preprocessed_hsc_legacy_48x48_all.h5
 mmu_metadata_h5: /path/to/preprocessed_hsc_legacy_metadata_8192.h5
 provabgs_train_fits: /path/to/provabgs_legacysurvey_train_v2.fits
 provabgs_eval_fits: /path/to/provabgs_legacysurvey_eval_v2.fits
 hsc_provabgs_train_fits: /path/to/provabgs_hsc_train_v2.fits
-checkpoint_dir: ./outputs
+# metadata_dir defaults to data/metadata in this repository.
+# metadata_dir: /path/to/data/metadata
+
+# Default location for evaluation / retrieval outputs.
+output_dir: ./outputs

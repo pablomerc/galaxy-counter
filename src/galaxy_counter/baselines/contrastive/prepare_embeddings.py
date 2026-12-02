@@ -14,9 +14,9 @@ Each file stores:
   - labels/*
 """
 
+from galaxy_counter import paths
 import argparse
 import inspect
-import os
 from pathlib import Path
 
 import h5py
@@ -25,8 +25,7 @@ import pandas as pd
 import torch
 from torch.utils.data import DataLoader as TorchDataLoader, Subset
 
-_here = Path(__file__).resolve().parent
-_repo_root = _here.parents[4]
+_default_out = Path(paths.get("output_dir")) / "contrastive_downstream"
 
 from galaxy_counter.baselines.contrastive.model import (
     DualEncoderContrastiveModule,
@@ -37,8 +36,8 @@ from galaxy_counter.data.neighbors import NeighborsSimpleDataset
 
 
 # MMU
-HDF5_PATH_MMU = "/data/vision/billf/scratch/pablomer/legacysurvey_hsc/preprocessed_hsc_legacy_48x48_all.h5"
-METADATA_PATH_MMU = "/data/vision/billf/scratch/pablomer/legacysurvey_hsc/preprocessed_hsc_legacy_metadata_8192.h5"
+HDF5_PATH_MMU = paths.get("mmu_images_h5")
+METADATA_PATH_MMU = paths.get("mmu_metadata_h5")
 NUM_EXAMPLES_MMU = 8192
 IMAGE_SIZE = 48
 METADATA_PARAMS_MMU = [
@@ -53,21 +52,18 @@ METADATA_PARAMS_MMU = [
 ]
 
 # Legacy ProvaBGS
-OVERLAP_TRAIN_CSV = _repo_root / "data/metadata/leagcy_train_overlap_df.csv"
-OVERLAP_EVAL_CSV = _repo_root / "data/metadata/leagcy_eval_overlap_df.csv"
-PROCESSED_H5_LEGACY = "/data/vision/billf/scratch/pablomer/legacysurvey_hsc/preprocessed_hsc_legacy_48x48_all.h5"
-FITS_TRAIN_PATH_LEGACY = "/data/vision/billf/scratch/pablomer/data/provabgs_legacysurvey_train_v2.fits"
-FITS_EVAL_PATH_LEGACY = "/data/vision/billf/scratch/pablomer/data/provabgs_legacysurvey_eval_v2.fits"
+OVERLAP_TRAIN_CSV = Path(paths.get("metadata_dir")) / "leagcy_train_overlap_df.csv"
+OVERLAP_EVAL_CSV = Path(paths.get("metadata_dir")) / "leagcy_eval_overlap_df.csv"
+PROCESSED_H5_LEGACY = paths.get("mmu_images_h5")
+FITS_TRAIN_PATH_LEGACY = paths.get("provabgs_train_fits")
+FITS_EVAL_PATH_LEGACY = paths.get("provabgs_eval_fits")
 
 # HSC ProvaBGS
-OVERLAP_CSV_HSC = _repo_root / "data/metadata/hsc_train_overlap_df.csv"
-FITS_TRAIN_PATH_HSC = "/data/vision/billf/scratch/pablomer/data/provabgs_hsc_train_v2.fits"
+OVERLAP_CSV_HSC = Path(paths.get("metadata_dir")) / "hsc_train_overlap_df.csv"
+FITS_TRAIN_PATH_HSC = paths.get("hsc_provabgs_train_fits")
 
 # Neighbors
-NEIGHBORS_HDF5 = os.getenv(
-    "GALAXY_COUNTER_NEIGHBORS_H5",
-    "/data/vision/billf/scratch/pablomer/data/neighbours_v2.h5",
-)
+NEIGHBORS_HDF5 = paths.get("neighbors_h5")
 NUM_EXAMPLES_NEIGHBORS = 4096
 NEIGHBORS_SEED = 42
 SHUFFLE_NEIGHBORS = True
@@ -437,7 +433,7 @@ def main():
     p = argparse.ArgumentParser(description="Prepare all contrastive downstream embeddings (real + untrained + random).")
     p.add_argument("--checkpoint", required=True, help="Path to contrastive baseline checkpoint (.ckpt)")
     p.add_argument("--suffix", default=None, help="Output suffix. Default: checkpoint stem")
-    p.add_argument("--output-dir", type=Path, default=_here, help="Output directory for H5 files")
+    p.add_argument("--output-dir", type=Path, default=_default_out, help="Output directory for H5 files")
     p.add_argument("--batch-size", type=int, default=256)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--datasets", default="mmu,legacy_provabgs,neighbors,hsc_provabgs",

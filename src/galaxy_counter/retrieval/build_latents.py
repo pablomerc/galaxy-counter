@@ -16,23 +16,20 @@ on both HSC and Legacy images, and saves:
 Run:
   python -m galaxy_counter.retrieval.build_latents --checkpoint PATH --suffix myrun
 """
+from galaxy_counter import paths
 import importlib
 from pathlib import Path
 
-_here = Path(__file__).resolve().parent
+_default_out = Path(paths.get("output_dir")) / "retrieval"
 
 import argparse
-import os
 import h5py
 import numpy as np
 import torch
 from torch.utils.data import DataLoader as TorchDataLoader, Subset
 
 # Same paths as prepare_all.py
-NEIGHBORS_HDF5 = os.getenv(
-    "GALAXY_COUNTER_NEIGHBORS_H5",
-    "/data/vision/billf/scratch/pablomer/data/neighbours_v2.h5",
-)
+NEIGHBORS_HDF5 = paths.get("neighbors_h5")
 DEFAULT_MAX_EXAMPLES = 200_000
 DEFAULT_MODULE = "double_train_fm_neighbors.py"
 
@@ -102,7 +99,7 @@ def main():
         "--output",
         type=Path,
         default=None,
-        help="Output HDF5 path (default: neighbor_search/neighbor_latents_<suffix>.h5)",
+        help="Output HDF5 path (default: outputs/retrieval/neighbor_latents_<suffix>.h5)",
     )
     p.add_argument(
         "--max-examples",
@@ -139,7 +136,7 @@ def main():
     if args.suffix is None:
         args.suffix = Path(args.checkpoint).parent.parent.name
     if args.output is None:
-        args.output = _here / f"neighbor_latents_{args.suffix}.h5"
+        args.output = _default_out / f"neighbor_latents_{args.suffix}.h5"
     args.output = Path(args.output)
     args.output.parent.mkdir(parents=True, exist_ok=True)
 

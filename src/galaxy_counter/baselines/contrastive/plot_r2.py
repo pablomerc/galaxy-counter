@@ -4,6 +4,7 @@ Reads the train_probes CSV of the contrastive baseline and plots an R² bar char
 Run:
   python -m galaxy_counter.baselines.contrastive.plot_r2 --suffix contrastive_latest
 """
+from galaxy_counter import paths
 from pathlib import Path
 import argparse
 import numpy as np
@@ -15,7 +16,7 @@ try:
 except ImportError:
     _HAVE_SCIENCEPLOTS = False
 
-_here = Path(__file__).resolve().parent
+_default_out = Path(paths.get("output_dir")) / "contrastive_downstream"
 
 BAR_LABELS = ["Physics latents", "Instrument latents", "Untrained"]
 BAR_KEYS = ["r2_physics", "r2_instrument", "r2_untrained"]
@@ -195,7 +196,7 @@ def make_plot(df, out_path, suffix):
 def main():
     p = argparse.ArgumentParser(description="Plot contrastive downstream CSV (v2)")
     p.add_argument("--suffix", default="contrastive_latest", help="Suffix used in predict_all_contrastive output")
-    p.add_argument("--output-dir", type=Path, default=_here, help="Directory with CSV and where to write output")
+    p.add_argument("--output-dir", type=Path, default=_default_out, help="Directory with CSV and where to write output")
     p.add_argument("--include-hsc-provabgs", action="store_true", help="Also include hsc_provabgs objective rows")
     args = p.parse_args()
 

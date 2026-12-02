@@ -10,12 +10,11 @@ For each dataset (MMU, Legacy ProvaBGS, Neighbors), produces one H5 file contain
 Run:
   python -m galaxy_counter.downstream.prepare_embeddings --checkpoint PATH --suffix zdim16_nogeom_neighbors
 """
+from galaxy_counter import paths
 import importlib
-import os
 from pathlib import Path
 
-_here = Path(__file__).resolve().parent
-_repo_root = _here.parents[3]
+_default_out = Path(paths.get("output_dir")) / "downstream"
 
 import argparse
 import h5py
@@ -31,8 +30,8 @@ from galaxy_counter.data.normalization import NORM_DICT
 # ---------------------------------------------------------------------------
 
 # MMU
-HDF5_PATH_MMU = "/data/vision/billf/scratch/pablomer/legacysurvey_hsc/preprocessed_hsc_legacy_48x48_all.h5"
-METADATA_PATH_MMU = "/data/vision/billf/scratch/pablomer/legacysurvey_hsc/preprocessed_hsc_legacy_metadata_8192.h5"
+HDF5_PATH_MMU = paths.get("mmu_images_h5")
+METADATA_PATH_MMU = paths.get("mmu_metadata_h5")
 NUM_EXAMPLES_MMU = 8192
 IMAGE_SIZE = 48
 
@@ -48,18 +47,15 @@ METADATA_PARAMS_MMU = [
 ]
 
 # Legacy ProvaBGS
-OVERLAP_TRAIN_CSV = _repo_root / "data/metadata/leagcy_train_overlap_df.csv"
-OVERLAP_EVAL_CSV = _repo_root / "data/metadata/leagcy_eval_overlap_df.csv"
-PROCESSED_H5_LEGACY = "/data/vision/billf/scratch/pablomer/legacysurvey_hsc/preprocessed_hsc_legacy_48x48_all.h5"
-FITS_TRAIN_PATH = "/data/vision/billf/scratch/pablomer/data/provabgs_legacysurvey_train_v2.fits"
-FITS_EVAL_PATH = "/data/vision/billf/scratch/pablomer/data/provabgs_legacysurvey_eval_v2.fits"
+OVERLAP_TRAIN_CSV = Path(paths.get("metadata_dir")) / "leagcy_train_overlap_df.csv"
+OVERLAP_EVAL_CSV = Path(paths.get("metadata_dir")) / "leagcy_eval_overlap_df.csv"
+PROCESSED_H5_LEGACY = paths.get("mmu_images_h5")
+FITS_TRAIN_PATH = paths.get("provabgs_train_fits")
+FITS_EVAL_PATH = paths.get("provabgs_eval_fits")
 FITS_DROP_COLS = {"rgb", "tok_image", "tok_image_hsc", "tok_spectrum_desi", "PROVABGS_MCMC", "PROVABGS_THETA_BF", "PROVABGS_LOGMSTAR"}
 
 # Neighbors
-NEIGHBORS_HDF5 = os.getenv(
-    "GALAXY_COUNTER_NEIGHBORS_H5",
-    "/data/vision/billf/scratch/pablomer/data/neighbours_v2.h5",
-)
+NEIGHBORS_HDF5 = paths.get("neighbors_h5")
 NUM_EXAMPLES_NEIGHBORS = 4096
 NEIGHBORS_SEED = 42
 SHUFFLE_NEIGHBORS = True
@@ -461,7 +457,7 @@ def main():
     p.add_argument("--checkpoint", required=True, help="Path to model checkpoint (.ckpt)")
     p.add_argument("--module", required=True, help="Module filename, e.g. double_train_fm_neighbors.py or double_train_fm.py")
     p.add_argument("--suffix", default=None, help="Output suffix for filenames (default: from checkpoint dir name)")
-    p.add_argument("--output-dir", type=Path, default=_here, help="Output directory for H5 files")
+    p.add_argument("--output-dir", type=Path, default=_default_out, help="Output directory for H5 files")
     p.add_argument("--batch-size", type=int, default=256)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--datasets", default="mmu,legacy_provabgs,neighbors", help="Comma-separated: mmu,legacy_provabgs,neighbors")

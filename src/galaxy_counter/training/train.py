@@ -4,6 +4,7 @@ Train the double encoder flow matching model on the Neighbors dataset (48x48 onl
 Uses NeighborsDataset from neighbors.py. No lenses, no masking, no multi-size.
 """
 
+from galaxy_counter import paths
 import os
 import torch
 
@@ -60,10 +61,7 @@ def collate_for_model_precomputed(batch):
 # PRECOMPUTED_H5 = "/work1/jeroenaudenaert/pablomer/data/neighbor_batches/train_neighbors.vds"
 # PRECOMPUTED_H5 = "/work1/jeroenaudenaert/pablomer/data/neighbor_batches/neighbors_shard_0000.h5"
 # VAL_PRECOMPUTED_H5 = "/work1/jeroenaudenaert/pablomer/data/neighbor_batches/val_neighbors.vds"
-PRECOMPUTED_H5 = os.getenv(
-    "GALAXY_COUNTER_PRECOMPUTED_H5",
-    "/work1/jeroenaudenaert/pablomer/data/train_neighbors.vds",
-)  # contains all
+PRECOMPUTED_H5 = paths.get("precomputed_h5")  # contains all
 BATCH_SIZE = 64  # 64 OOM on V100 32GB with 48x48 + 2 encoders + UNet; reduce if still OOM
 NUM_WORKERS = 0
 DATALOADER_MODE = "precomputed"  # "precomputed" (NeighborsPrecomputedDataset + simple_collate) or "neighbors" (NeighborsDataset/RawRAM + collate_neighbors)

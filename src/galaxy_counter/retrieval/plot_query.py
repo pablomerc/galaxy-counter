@@ -26,9 +26,9 @@ Run from galaxy_model/:
 You can override the CSV / HDF5 paths and output path via flags.
 """
 
+from galaxy_counter import paths
 import argparse
 import csv
-import os
 from pathlib import Path
 from typing import List, Sequence, Tuple
 
@@ -38,7 +38,7 @@ import numpy as np
 import torch
 from matplotlib.lines import Line2D
 
-_here = Path(__file__).resolve().parent
+_default_out = Path(paths.get("output_dir")) / "retrieval"
 from galaxy_counter.data.preprocessing import CenterCrop
 
 
@@ -46,10 +46,8 @@ from galaxy_counter.data.preprocessing import CenterCrop
 # Configuration
 # ---------------------------------------------------------------------------
 
-DEFAULT_SUMMARY_CSV = _here / "query_results" / "neighbors_summary.csv"
-DEFAULT_NEIGHBORS_HDF5 = Path(
-    os.getenv("GALAXY_COUNTER_NEIGHBORS_H5", "/data/vision/billf/scratch/pablomer/data/neighbours_v2.h5")
-)
+DEFAULT_SUMMARY_CSV = _default_out / "query_results" / "neighbors_summary.csv"
+DEFAULT_NEIGHBORS_HDF5 = Path(paths.get("neighbors_h5"))
 _CROP_SIZE = 64
 _CROPPER = CenterCrop(crop_size=_CROP_SIZE)
 
@@ -461,7 +459,7 @@ def parse_args():
         default=None,
         help=(
             "Output figure path "
-            "(default: neighbor_search/query_results/query_<idx>_compact.png)"
+            "(default: outputs/retrieval/query_results/query_<idx>_compact.png)"
         ),
     )
     return p.parse_args()
@@ -515,7 +513,7 @@ def main():
         )
 
         if args.out is None:
-            out_path = _here / "query_results" / f"query_{args.query_idx}_compact.png"
+            out_path = _default_out / "query_results" / f"query_{args.query_idx}_compact.png"
         else:
             out_path = args.out
 

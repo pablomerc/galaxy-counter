@@ -5,9 +5,9 @@ Same behavior as galaxy_counter.retrieval.search, but reads latents produced
 by galaxy_counter.baselines.contrastive.build_latents.
 """
 
+from galaxy_counter import paths
 import argparse
 import csv
-import os
 from pathlib import Path
 from typing import Optional
 
@@ -16,14 +16,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 from sklearn.neighbors import NearestNeighbors
 
-_here = Path(__file__).resolve().parent
+_default_out = Path(paths.get("output_dir")) / "contrastive_retrieval"
 
 from galaxy_counter.data.neighbors import NeighborsSimpleDataset
 
-NEIGHBORS_HDF5 = os.getenv(
-    "GALAXY_COUNTER_NEIGHBORS_H5",
-    "/data/vision/billf/scratch/pablomer/data/neighbours_v2.h5",
-)
+NEIGHBORS_HDF5 = paths.get("neighbors_h5")
 K_NEIGHBORS = 10
 N_COLS = 12
 
@@ -177,7 +174,7 @@ def main():
 
     latents_path = Path(args.latents) if args.latents is not None else None
     if latents_path is None:
-        candidates = list(_here.glob("contrastive_neighbor_latents_*.h5"))
+        candidates = list(_default_out.glob("contrastive_neighbor_latents_*.h5"))
         if len(candidates) == 1:
             latents_path = candidates[0]
             print(f"Using latents file: {latents_path}")
@@ -234,7 +231,7 @@ def main():
         leg_phys_images, leg_phys_sources, leg_phys_indices = load_images_for_neighbors(leg_phys_neighbors, args.neighbors_h5)
 
         if out_path is None:
-            out_path = _here / f"query_{query_idx}.png"
+            out_path = _default_out / f"query_{query_idx}.png"
         out_path = Path(out_path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -309,7 +306,7 @@ def main():
         if start < 0 or end >= n or start > end:
             raise ValueError(f"Batch range must satisfy 0 <= start <= end < {n}; got {start}..{end}")
 
-        base_out_dir = Path(args.out) if args.out is not None else (_here / "query_results")
+        base_out_dir = Path(args.out) if args.out is not None else (_default_out / "query_results")
         base_out_dir.mkdir(parents=True, exist_ok=True)
         csv_path = base_out_dir / "neighbors_summary.csv"
         best_so_far = {}
