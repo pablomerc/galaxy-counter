@@ -21,13 +21,15 @@ import numpy as np
 import torch
 
 
-def load_model(checkpoint_path: str, map_location: str = "cpu"):
-    """Load a ``ConditionalFlowMatchingModule`` checkpoint in eval mode."""
-    from galaxy_counter.models.flow_matching import ConditionalFlowMatchingModule
+def load_model(checkpoint_path: str, map_location: str = "cpu", **overrides):
+    """Load a ``ConditionalFlowMatchingModule`` checkpoint in eval mode.
 
-    model = ConditionalFlowMatchingModule.load_from_checkpoint(checkpoint_path, map_location=map_location)
-    model.eval()
-    return model
+    Works for checkpoints trained with this package and for the paper checkpoints
+    trained with the research code (see ``galaxy_counter.models.flow_matching.load_checkpoint``).
+    """
+    from galaxy_counter.models.flow_matching import load_checkpoint
+
+    return load_checkpoint(checkpoint_path, map_location=map_location, **overrides)
 
 
 def _pool(tokens: torch.Tensor, pooling: str) -> torch.Tensor:

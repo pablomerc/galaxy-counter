@@ -99,12 +99,15 @@ instrument_mmu_hsc = ["a_g", "a_i", "a_r", "a_y", "a_z"]
 # Model loading and embedding generation (shared)
 # ---------------------------------------------------------------------------
 
-def _load_model(checkpoint_path, module_filename):
-    """Load double-encoder model from checkpoint."""
-    module_stem = Path(module_filename).stem
-    mod = importlib.import_module(f"galaxy_counter.models.{module_stem}")
-    model = mod.ConditionalFlowMatchingModule.load_from_checkpoint(checkpoint_path, map_location="cpu")
-    model.eval()
+def _load_model(checkpoint_path, module_filename="flow_matching.py"):
+    """Load the flow-matching model from a checkpoint (this package's or the paper's).
+
+    ``module_filename`` is kept for old commands; every name resolves to
+    ``galaxy_counter.models.flow_matching``.
+    """
+    from galaxy_counter.models.flow_matching import load_checkpoint
+
+    model = load_checkpoint(checkpoint_path, map_location="cpu")
     torch.set_grad_enabled(False)
     return model
 
@@ -455,7 +458,7 @@ def prepare_neighbors(checkpoint_path, module_filename, output_dir, device, batc
 def main():
     p = argparse.ArgumentParser(description="Prepare all downstream embeddings (real + untrained + random) for one checkpoint.")
     p.add_argument("--checkpoint", required=True, help="Path to model checkpoint (.ckpt)")
-    p.add_argument("--module", required=True, help="Module filename, e.g. double_train_fm_neighbors.py or double_train_fm.py")
+    p.add_argument("--module", default="flow_matching.py", help="Model module (kept for old commands; default flow_matching.py)")
     p.add_argument("--suffix", default=None, help="Output suffix for filenames (default: from checkpoint dir name)")
     p.add_argument("--output-dir", type=Path, default=_default_out, help="Output directory for H5 files")
     p.add_argument("--batch-size", type=int, default=256)

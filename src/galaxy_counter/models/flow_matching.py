@@ -1072,3 +1072,54 @@ def is_h100_gpu() -> bool:
             return True
 
     return False
+
+
+# Hyperparameters that checkpoints trained in the research repo (tess-generative) carry for
+# model variants this package does not include. Such a checkpoint has exactly this
+# architecture when every one of them is at its "off" value, and then loads here.
+_RESEARCH_VARIANT_OFF_VALUES = {
+    "concat_conditioning": (False,),
+    "pooled_conditioning": (False,),
+    "all_attention": (True,),
+    "encoder_stride_overrides": (None, {}),
+    "encoder_1_stride_overrides": (None, {}),
+    "encoder_2_stride_overrides": (None, {}),
+    "instrument_flatten_to_one_token": (False,),
+    "encoder_2_global_conv": (False,),
+    "instrument_as_class_conditioning": (False,),
+}
+
+
+def load_checkpoint(path, map_location="cpu", strict: bool = True, **overrides) -> "ConditionalFlowMatchingModule":
+    """Load a checkpoint in eval mode, including the paper checkpoints trained in tess-generative.
+
+    ``ConditionalFlowMatchingModule.load_from_checkpoint`` rejects hyperparameters the
+    class does not know. Checkpoints from the research code store a few extra ones
+    (``instrument_zdim``, ``pooled_conditioning``, ``all_attention``, ...). This loader
+    drops them when they are at the values that give this architecture, and raises
+    otherwise, so a checkpoint of a different variant can never load silently.
+    ``overrides`` replace stored hyperparameters (e.g. ``num_integration_steps=50``).
+    """
+    import inspect
+
+    try:
+        ckpt = torch.load(path, map_location=map_location, weights_only=False, mmap=True)
+    except RuntimeError:  # old non-zip checkpoints cannot be memory-mapped
+        ckpt = torch.load(path, map_location=map_location, weights_only=False)
+    hparams = dict(ckpt.get("hyper_parameters", {}))
+    accepted = set(inspect.signature(ConditionalFlowMatchingModule.__init__).parameters) - {"self"}
+    for key in sorted(set(hparams) - accepted):
+        value = hparams.pop(key)
+        if key == "instrument_zdim" and value in (None, hparams.get("cross_attention_dim")):
+            continue
+        if key in _RESEARCH_VARIANT_OFF_VALUES and value in _RESEARCH_VARIANT_OFF_VALUES[key]:
+            continue
+        raise ValueError(
+            f"{path}: hyperparameter {key}={value!r} selects a model variant that galaxy-counter "
+            f"does not implement; load it with the research code instead."
+        )
+    hparams.update(overrides)
+    model = ConditionalFlowMatchingModule(**hparams)
+    model.load_state_dict(ckpt["state_dict"], strict=strict)
+    model.eval()
+    return model

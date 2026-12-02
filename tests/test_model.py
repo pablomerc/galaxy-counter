@@ -78,3 +78,23 @@ def test_lr_schedules(tiny_model_kwargs, schedule, tmp_path):
         "constant": [lr] * 4,
     }[schedule]
     assert seen == pytest.approx(expected, abs=1e-12)
+
+
+def test_load_checkpoint_accepts_research_checkpoints(tiny_model_kwargs, tmp_path):
+    """Paper checkpoints carry extra research-code hparams; they load when those are 'off'."""
+    from galaxy_counter.models.flow_matching import load_checkpoint
+
+    m = _model(tiny_model_kwargs)
+    hp = dict(m.hparams)
+    hp.pop("survey_names"); hp.pop("lr_schedule"); hp.pop("figures_dir")  # an older checkpoint
+    hp.update(instrument_zdim=None, pooled_conditioning=False, all_attention=True, concat_conditioning=False)
+    path = tmp_path / "research.ckpt"
+    torch.save({"hyper_parameters": hp, "state_dict": m.state_dict()}, path)
+    loaded = load_checkpoint(path, num_integration_steps=3)
+    assert loaded.num_integration_steps == 3 and not loaded.training
+    assert all(torch.equal(v, m.state_dict()[k]) for k, v in loaded.state_dict().items())
+
+    hp["pooled_conditioning"] = True  # a different architecture must not load silently
+    torch.save({"hyper_parameters": hp, "state_dict": m.state_dict()}, path)
+    with pytest.raises(ValueError, match="pooled_conditioning"):
+        load_checkpoint(path)

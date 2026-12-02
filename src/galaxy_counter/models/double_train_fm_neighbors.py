@@ -10,4 +10,5 @@ from galaxy_counter.models.flow_matching import (  # noqa: F401
     ConditionalFlowMatchingModule,
     ResNetEncoder,
     is_h100_gpu,
+    load_checkpoint,
 )

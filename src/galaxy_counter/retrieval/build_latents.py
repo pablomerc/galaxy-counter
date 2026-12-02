@@ -17,7 +17,6 @@ Run:
   python -m galaxy_counter.retrieval.build_latents --checkpoint PATH --suffix myrun
 """
 from galaxy_counter import paths
-import importlib
 from pathlib import Path
 
 _default_out = Path(paths.get("output_dir")) / "retrieval"
@@ -31,17 +30,18 @@ from torch.utils.data import DataLoader as TorchDataLoader, Subset
 # Same paths as prepare_all.py
 NEIGHBORS_HDF5 = paths.get("neighbors_h5")
 DEFAULT_MAX_EXAMPLES = 200_000
-DEFAULT_MODULE = "double_train_fm_neighbors.py"
+DEFAULT_MODULE = "flow_matching.py"
 
 
 def _load_model(checkpoint_path, module_filename):
-    """Load double-encoder model from checkpoint (same as prepare_all.py)."""
-    module_stem = Path(module_filename).stem
-    mod = importlib.import_module(f"galaxy_counter.models.{module_stem}")
-    model = mod.ConditionalFlowMatchingModule.load_from_checkpoint(
-        checkpoint_path, map_location="cpu"
-    )
-    model.eval()
+    """Load the flow-matching model from a checkpoint (this package's or the paper's).
+
+    ``module_filename`` is kept for old commands; every name resolves to
+    ``galaxy_counter.models.flow_matching``.
+    """
+    from galaxy_counter.models.flow_matching import load_checkpoint
+
+    model = load_checkpoint(checkpoint_path, map_location="cpu")
     torch.set_grad_enabled(False)
     return model
 
@@ -88,7 +88,7 @@ def main():
     p.add_argument(
         "--checkpoint",
         required=True,
-        help="Path to model checkpoint (.ckpt), same as prepare_all.py",
+        help="Path to model checkpoint (.ckpt)",
     )
     p.add_argument(
         "--module",
