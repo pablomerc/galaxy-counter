@@ -21,7 +21,7 @@ import torch
 import torch.nn as nn
 from diffusers import UNet2DConditionModel
 from torch.optim import AdamW
-from torch.optim.lr_scheduler import CosineAnnealingLR
+from torch.optim.lr_scheduler import CosineAnnealingLR, LinearLR
 
 
 class ResNetEncoder(nn.Module):
@@ -121,8 +121,18 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
         num_integration_steps: int = 500,
         lambda_generative: float = 1.0, # weight for generative loss
         lambda_geometric: float = 0.3, # weight for geometric loss
-        num_umap_batches: int = 8, # number of validation batches to collect for UMAP visualization
-        mask_center: bool = False, # if true -> mask the center of the image
+        num_umap_batches: int = 8, # number of validation batches to collect for UMAP visualization (0 disables it)
+        mask_center: bool = False, # if true -> compute the loss on the central 48x48 only
+        # Names of the two instruments. Batches carry metadata["anchor_survey"] in this set;
+        # it only drives per-survey metric names and plot labels, never the maths.
+        survey_names: tuple = ("hsc", "legacy"),
+        # LR schedule. "paper" (default) reproduces the published runs exactly, including a
+        # quirk: CosineAnnealingLR(T_max=trainer.max_epochs) with step-based training
+        # (max_epochs == -1) makes the LR alternate between `lr` and 0 at every epoch
+        # boundary, so about half the optimizer steps apply no update.
+        # "cosine" / "linear" anneal to 0 over trainer.max_steps; "constant" keeps `lr`.
+        lr_schedule: str = "paper",
+        figures_dir: Optional[str] = None, # where validation UMAP / sample grids are saved (default ./figures)
     ):
         super().__init__()
         self.save_hyperparameters()
@@ -139,6 +149,15 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
         self.lambda_geometric = lambda_geometric
         self.num_umap_batches = num_umap_batches
         self.mask_center = mask_center
+        self.survey_names = tuple(survey_names)
+        if len(self.survey_names) != 2:
+            raise ValueError(f"survey_names must be a pair, got {self.survey_names}")
+        _pretty = {"hsc": "HSC", "legacy": "Legacy", "lsst": "LSST"}
+        self.survey_labels = tuple(_pretty.get(n, n) for n in self.survey_names)
+        if lr_schedule not in ("paper", "constant", "cosine", "linear"):
+            raise ValueError(f"unknown lr_schedule {lr_schedule!r}")
+        self.lr_schedule = lr_schedule
+        self.figures_dir = figures_dir
 
         # Detect H100 GPU
         self.is_h100 = is_h100_gpu()
@@ -272,7 +291,7 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
             predicted_velocity = self(x_t, t, cond_image_samegal, cond_image_sameins, masks)
 
             if self.mask_center:
-                mask_size = 48
+                mask_size = min(48, predicted_velocity.shape[-1])
                 _, _, height, width = predicted_velocity.shape
                 start_x = (width - mask_size) // 2
                 start_y = (height - mask_size) // 2
@@ -283,32 +302,26 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
             # Reduce to per-example losses: (B, C, H, W) -> (B,)
             per_example_loss = loss.mean(dim=(1, 2, 3))
 
-            # Extract anchor_survey values
+            # Per-survey breakdown of the loss (logging only), keyed by self.survey_names
             anchor_surveys = [m['anchor_survey'] for m in metadata]
-
-            # Create boolean masks (on the same device as your loss tensor)
-            is_hsc = torch.tensor([s == 'hsc' for s in anchor_surveys], device=per_example_loss.device)
-            is_legacy = torch.tensor([s == 'legacy' for s in anchor_surveys], device=per_example_loss.device)
-
-            # Compute mean losses for each group
-            loss_hsc = per_example_loss[is_hsc].mean() if is_hsc.any() else torch.tensor(float('nan'), device=per_example_loss.device)
-            loss_legacy = per_example_loss[is_legacy].mean() if is_legacy.any() else torch.tensor(float('nan'), device=per_example_loss.device)
+            self._loss_by_survey = {}
+            for name in self.survey_names:
+                is_name = torch.tensor([s == name for s in anchor_surveys], device=per_example_loss.device)
+                self._loss_by_survey[name] = (
+                    per_example_loss[is_name].mean().detach() if is_name.any()
+                    else torch.tensor(float('nan'), device=per_example_loss.device)
+                )
 
             # Total loss (scalar) for gradients
             generative_loss = per_example_loss.mean()
-
-            # Store separate losses for logging (detached to be explicit they're not used for gradients)
             self._loss_generative_total = generative_loss.detach()
-            self._loss_hsc = loss_hsc.detach()
-            self._loss_legacy = loss_legacy.detach()
         else:
             # Skip computation when lambda_generative is 0
             device = x_1.device
             dtype = x_1.dtype
             generative_loss = torch.tensor(0.0, device=device, dtype=dtype)
             self._loss_generative_total = generative_loss.detach()
-            self._loss_hsc = torch.tensor(float('nan'), device=device)
-            self._loss_legacy = torch.tensor(float('nan'), device=device)
+            self._loss_by_survey = {n: torch.tensor(float('nan'), device=device) for n in self.survey_names}
 
         ### Geometric loss
         if self.lambda_geometric > 0:
@@ -355,7 +368,8 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
         print(f"{'='*60}\n")
 
         # Explicitly log important hyperparameters to wandb (only on rank 0; other ranks have dummy logger)
-        if self.trainer.is_global_zero and self.logger and hasattr(self.logger, 'experiment'):
+        if (self.trainer.is_global_zero and self.logger
+                and hasattr(getattr(self.logger, 'experiment', None), 'config')):
             self.logger.experiment.config.update({
                 "cross_attention_dim": self.hparams.cross_attention_dim,
                 "lambda_generative": self.lambda_generative,
@@ -370,10 +384,8 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
         # Log generative losses
         if hasattr(self, '_loss_generative_total'):
             self.log("train/loss_generative_total", self._loss_generative_total, on_step=True, on_epoch=True, sync_dist=True)
-        if hasattr(self, '_loss_hsc'):
-            self.log("train/loss_generative_hsc", self._loss_hsc, on_step=True, on_epoch=True, sync_dist=True)
-        if hasattr(self, '_loss_legacy'):
-            self.log("train/loss_generative_legacy", self._loss_legacy, on_step=True, on_epoch=True, sync_dist=True)
+        for name, value in getattr(self, '_loss_by_survey', {}).items():
+            self.log(f"train/loss_generative_{name}", value, on_step=True, on_epoch=True, sync_dist=True)
 
         # Log geometric losses
         if hasattr(self, '_loss_geom_total'):
@@ -442,10 +454,8 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
         # Log generative losses
         if hasattr(self, '_loss_generative_total'):
             self.log("val/loss_generative_total", self._loss_generative_total, on_epoch=True, sync_dist=True)
-        if hasattr(self, '_loss_hsc'):
-            self.log("val/loss_generative_hsc", self._loss_hsc, on_epoch=True, sync_dist=True)
-        if hasattr(self, '_loss_legacy'):
-            self.log("val/loss_generative_legacy", self._loss_legacy, on_epoch=True, sync_dist=True)
+        for name, value in getattr(self, '_loss_by_survey', {}).items():
+            self.log(f"val/loss_generative_{name}", value, on_epoch=True, sync_dist=True)
 
         # Log geometric losses
         if hasattr(self, '_loss_geom_total'):
@@ -471,10 +481,10 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
             self._umap_batch_count < self.num_umap_batches):
             anchor_image, same_galaxy, same_instrument, _masks, metadata = self._unpack_batch(batch)
 
-            # Separate HSC and Legacy images based on anchor_survey
+            # Separate the two surveys based on anchor_survey (a = survey_names[0], b = survey_names[1])
             anchor_surveys = [m['anchor_survey'] for m in metadata]
-            hsc_mask = torch.tensor([s == 'hsc' for s in anchor_surveys], device=anchor_image.device)
-            legacy_mask = torch.tensor([s == 'legacy' for s in anchor_surveys], device=anchor_image.device)
+            hsc_mask = torch.tensor([s == self.survey_names[0] for s in anchor_surveys], device=anchor_image.device)
+            legacy_mask = torch.tensor([s == self.survey_names[1] for s in anchor_surveys], device=anchor_image.device)
 
             # Collect HSC images (anchor_image when anchor_survey == 'hsc')
             if hsc_mask.any():
@@ -567,6 +577,7 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
         _, _, height, width = diff.shape
         device = diff.device
 
+        mask_sizes = tuple(min(int(m), height, width) for m in mask_sizes)
         mse_by_size = {}
         for mask_size in mask_sizes:
             start_x = (width - mask_size) // 2
@@ -583,9 +594,10 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
         mse_hsc = None
         mse_legacy = None
         if metadata is not None:
+            # mse_hsc / mse_legacy are the MSE for survey_names[0] / survey_names[1]
             anchor_surveys = [m['anchor_survey'] for m in metadata]
-            hsc_mask = torch.tensor([s == 'hsc' for s in anchor_surveys], device=device)
-            legacy_mask = torch.tensor([s == 'legacy' for s in anchor_surveys], device=device)
+            hsc_mask = torch.tensor([s == self.survey_names[0] for s in anchor_surveys], device=device)
+            legacy_mask = torch.tensor([s == self.survey_names[1] for s in anchor_surveys], device=device)
 
             if hsc_mask.any():
                 mse_hsc = torch.mean(diff_primary[hsc_mask]**2)
@@ -617,12 +629,10 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
           - num_cond_images: max rows in main grid (capped by batch size; currently min(6, ...)).
           - num_samples_per_cond: number of generated sample columns (e.g. 5).
         """
-        if not self.logger or not hasattr(self, "_val_anchor_batch"):
+        if not hasattr(self, "_val_anchor_batch"):
             return
 
         import matplotlib.pyplot as plt
-        import torch
-        import wandb
 
         num_cond_images = min(6, len(self._val_anchor_batch))
         num_samples_per_cond = 5  # number of generated samples per row in main grid
@@ -750,11 +760,19 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
         plt.figure(fig_row.number)
         plt.tight_layout()
 
-        self.logger.experiment.log({
-            "val/sample_grid": wandb.Image(fig_orig),
-            "val/sample_grid_row_scaled": wandb.Image(fig_row),
-            "global_step": self.global_step,
-        })
+        if self._is_wandb_logger():
+            import wandb
+
+            self.logger.experiment.log({
+                "val/sample_grid": wandb.Image(fig_orig),
+                "val/sample_grid_row_scaled": wandb.Image(fig_row),
+                "global_step": self.global_step,
+            })
+        elif self.figures_dir is not None:
+            out_dir = Path(self.figures_dir)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            fig_orig.savefig(out_dir / f"val_sample_grid_step{self.global_step}.png", dpi=100)
+            fig_row.savefig(out_dir / f"val_sample_grid_row_scaled_step{self.global_step}.png", dpi=100)
 
         plt.close(fig_orig)
         plt.close(fig_row)
@@ -765,13 +783,15 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
             mse_masks = None
             if hasattr(self, '_val_mse_masks_batch') and self._val_mse_masks_batch is not None:
                 mse_masks = self._val_mse_masks_batch.to(self.device)
+            # "val/mse" = central 48x48 and "val/mse_32" = central 32x32 (clipped to the image size)
+            size_full, size_small = min(48, self.image_size), min(32, self.image_size)
             mse_by_size, mse_hsc, mse_legacy = self.compute_mse(
                 self._val_mse_target_batch.to(self.device),
                 self._val_mse_samegal_batch.to(self.device),
                 self._val_mse_sameins_batch.to(self.device),
                 self._val_mse_metadata,
                 masks=mse_masks,
-                mask_sizes=(48, 32),
+                mask_sizes=(size_full, size_small),
             )
             mse_time = time.time() - mse_start_time
 
@@ -780,12 +800,12 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
                 print(f"[MSE metric] Computation took {mse_time:.2f} seconds")
                 self._mse_timing_logged = True
 
-            self.log("val/mse", mse_by_size[48], sync_dist=True)
-            self.log("val/mse_32", mse_by_size[32], sync_dist=True)
+            self.log("val/mse", mse_by_size[size_full], sync_dist=True)
+            self.log("val/mse_32", mse_by_size[size_small], sync_dist=True)
             if mse_hsc is not None:
-                self.log("val/mse_hsc", mse_hsc, sync_dist=True)
+                self.log(f"val/mse_{self.survey_names[0]}", mse_hsc, sync_dist=True)
             if mse_legacy is not None:
-                self.log("val/mse_legacy", mse_legacy, sync_dist=True)
+                self.log(f"val/mse_{self.survey_names[1]}", mse_legacy, sync_dist=True)
 
         # Generate UMAP visualization if we collected enough batches
         if (hasattr(self, '_umap_hsc_batches') and hasattr(self, '_umap_legacy_batches') and
@@ -803,10 +823,45 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
                 import traceback
                 traceback.print_exc()
 
+    def _is_wandb_logger(self) -> bool:
+        try:
+            from pytorch_lightning.loggers import WandbLogger
+        except ImportError:  # pragma: no cover
+            return False
+        return isinstance(self.logger, WandbLogger)
+
     def configure_optimizers(self):
+        """AdamW plus the schedule chosen by ``lr_schedule``.
+
+        - ``"paper"`` (default): ``CosineAnnealingLR(T_max=trainer.max_epochs)``, exactly as
+          in the published runs. With step-based training ``max_epochs`` is -1, so the LR
+          does not anneal: it alternates between ``lr`` and 0 at every epoch boundary and
+          about half of all optimizer steps apply no update. The alternation period is the
+          epoch length, so it depends on the dataset size.
+        - ``"constant"``: no scheduler.
+        - ``"cosine"``: cosine decay from ``lr`` to 0 over ``trainer.max_steps``, per step.
+        - ``"linear"``: linear decay from ``lr`` to 0 over ``trainer.max_steps``, per step.
+        """
         optimizer = AdamW(self.parameters(), lr=self.lr)
-        scheduler = CosineAnnealingLR(optimizer, T_max=self.trainer.max_epochs)
-        return {"optimizer": optimizer, "lr_scheduler": scheduler}
+        schedule = getattr(self, "lr_schedule", "paper") or "paper"
+
+        if schedule == "paper":
+            scheduler = CosineAnnealingLR(optimizer, T_max=self.trainer.max_epochs)
+            return {"optimizer": optimizer, "lr_scheduler": scheduler}
+        if schedule == "constant":
+            return optimizer
+
+        max_steps = int(getattr(self.trainer, "max_steps", -1) or -1)
+        if max_steps <= 0:
+            raise ValueError(
+                f"lr_schedule={schedule!r} anneals over trainer.max_steps, but max_steps={max_steps}. "
+                "Train with max_steps, or use lr_schedule='constant'."
+            )
+        if schedule == "cosine":
+            scheduler = CosineAnnealingLR(optimizer, T_max=max_steps)
+        else:  # linear
+            scheduler = LinearLR(optimizer, start_factor=1.0, end_factor=0.0, total_iters=max_steps)
+        return {"optimizer": optimizer, "lr_scheduler": {"scheduler": scheduler, "interval": "step"}}
 
 
     @torch.no_grad()
@@ -840,7 +895,7 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
         all_embeddings_2 = torch.concat([hsc_embeddings_2, legacy_embeddings_2], dim=0)  # (B_total, seq_len, embed_dim)
 
         # Create figures directory
-        figures_dir = Path.cwd() / "figures"
+        figures_dir = Path(self.figures_dir) if self.figures_dir is not None else Path.cwd() / "figures"
         figures_dir.mkdir(parents=True, exist_ok=True)
 
         # UMAP parameters (n_jobs=1 avoids "overridden to 1" warning when random_state is set)
@@ -853,8 +908,10 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
             'n_jobs': 1,
         }
 
-        # Create figure with 5 rows (4 token positions + 1 combined) and 2 columns (encoder_1, encoder_2)
-        fig, axes = plt.subplots(5, 2, figsize=(16, 24))
+        # One row per token position plus one combined row; 2 columns (encoder_1, encoder_2).
+        # With the default 48x48 inputs the encoders emit 2x2 = 4 tokens -> 5 rows.
+        n_rows = seq_len + 1
+        fig, axes = plt.subplots(n_rows, 2, figsize=(16, 4.8 * n_rows), squeeze=False)
 
         # Process each token position (0, 1, 2, 3)
         for token_idx in range(seq_len):
@@ -885,9 +942,9 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
             # Plot Encoder 1 (left column)
             ax1 = axes[token_idx, 0]
             ax1.scatter(hsc_embedding_1_umap[:, 0], hsc_embedding_1_umap[:, 1],
-                        s=5, label='HSC', alpha=0.6, c='blue')
+                        s=5, label=self.survey_labels[0], alpha=0.6, c='blue')
             ax1.scatter(legacy_embedding_1_umap[:, 0], legacy_embedding_1_umap[:, 1],
-                        s=5, label='Legacy', alpha=0.6, c='orange')
+                        s=5, label=self.survey_labels[1], alpha=0.6, c='orange')
             ax1.set_title(f'Encoder 1 (Same Galaxy) - Token {token_idx}', fontsize=10)
             ax1.set_xlabel('UMAP Component 1')
             ax1.set_ylabel('UMAP Component 2')
@@ -897,9 +954,9 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
             # Plot Encoder 2 (right column)
             ax2 = axes[token_idx, 1]
             ax2.scatter(hsc_embedding_2_umap[:, 0], hsc_embedding_2_umap[:, 1],
-                        s=5, label='HSC', alpha=0.6, c='blue')
+                        s=5, label=self.survey_labels[0], alpha=0.6, c='blue')
             ax2.scatter(legacy_embedding_2_umap[:, 0], legacy_embedding_2_umap[:, 1],
-                        s=5, label='Legacy', alpha=0.6, c='orange')
+                        s=5, label=self.survey_labels[1], alpha=0.6, c='orange')
             ax2.set_title(f'Encoder 2 (Same Instrument) - Token {token_idx}', fontsize=10)
             ax2.set_xlabel('UMAP Component 1')
             ax2.set_ylabel('UMAP Component 2')
@@ -924,11 +981,11 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
         legacy_embedding_2_combined = embedding_2_combined_umap[num_hsc:]
 
         # Plot combined Encoder 1 (left column, row 4)
-        ax1_combined = axes[4, 0]
+        ax1_combined = axes[seq_len, 0]
         ax1_combined.scatter(hsc_embedding_1_combined[:, 0], hsc_embedding_1_combined[:, 1],
-                             s=5, label='HSC', alpha=0.6, c='blue')
+                             s=5, label=self.survey_labels[0], alpha=0.6, c='blue')
         ax1_combined.scatter(legacy_embedding_1_combined[:, 0], legacy_embedding_1_combined[:, 1],
-                             s=5, label='Legacy', alpha=0.6, c='orange')
+                             s=5, label=self.survey_labels[1], alpha=0.6, c='orange')
         ax1_combined.set_title('Encoder 1 (Same Galaxy) - Combined (All Tokens)', fontsize=10)
         ax1_combined.set_xlabel('UMAP Component 1')
         ax1_combined.set_ylabel('UMAP Component 2')
@@ -936,11 +993,11 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
         ax1_combined.grid(True, alpha=0.3)
 
         # Plot combined Encoder 2 (right column, row 4)
-        ax2_combined = axes[4, 1]
+        ax2_combined = axes[seq_len, 1]
         ax2_combined.scatter(hsc_embedding_2_combined[:, 0], hsc_embedding_2_combined[:, 1],
-                             s=5, label='HSC', alpha=0.6, c='blue')
+                             s=5, label=self.survey_labels[0], alpha=0.6, c='blue')
         ax2_combined.scatter(legacy_embedding_2_combined[:, 0], legacy_embedding_2_combined[:, 1],
-                             s=5, label='Legacy', alpha=0.6, c='orange')
+                             s=5, label=self.survey_labels[1], alpha=0.6, c='orange')
         ax2_combined.set_title('Encoder 2 (Same Instrument) - Combined (All Tokens)', fontsize=10)
         ax2_combined.set_xlabel('UMAP Component 1')
         ax2_combined.set_ylabel('UMAP Component 2')
@@ -958,9 +1015,9 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
 
         # Add horizontal line separator between token-specific and combined plots
         # Draw line across both columns between row 3 and row 4
-        # Get the position of axes[3, 0] (bottom of token plots) and axes[4, 0] (top of combined plot)
-        ax_bottom = axes[3, 0]
-        ax_top = axes[4, 0]
+        # Positions of the last per-token row and the combined row
+        ax_bottom = axes[seq_len - 1, 0]
+        ax_top = axes[seq_len, 0]
 
         # Get positions in figure coordinates (after tight_layout)
         bbox_bottom = ax_bottom.get_position()
@@ -988,8 +1045,8 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
         plt.savefig(save_path, dpi=150, bbox_inches='tight')
         plt.close()
 
-        # Log to wandb if logger is available
-        if self.logger and hasattr(self.logger, 'experiment'):
+        # Log to wandb if the logger is W&B
+        if self._is_wandb_logger():
             import wandb
             self.logger.experiment.log({
                 "latent_space/umap_grid": wandb.Image(str(save_path)),
