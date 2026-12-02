@@ -1,7 +1,7 @@
 """
 Build neighbor latent HDF5 for the contrastive dual-encoder baseline.
 
-Outputs the same schema as galaxy_model/neighbor_search/make_latents_all.py:
+Outputs the same schema as galaxy_counter.retrieval.build_latents:
   - idx
   - index_mmu
   - physics_embedding            (encoder_galaxy on HSC)

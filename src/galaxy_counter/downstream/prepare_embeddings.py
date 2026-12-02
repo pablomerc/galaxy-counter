@@ -7,8 +7,8 @@ For each dataset (MMU, Legacy ProvaBGS, Neighbors), produces one H5 file contain
   - Random embeddings (same shape, N(0,1)): *_random (6 total)
   - Labels (dataset-specific)
 
-Run from galaxy_model/ or downstream_evaluation/:
-  python downstream_evaluation/final/prepare_all.py --checkpoint PATH --module double_train_fm_neighbors.py --suffix zdim16_nogeom_neighbors
+Run:
+  python -m galaxy_counter.downstream.prepare_embeddings --checkpoint PATH --suffix zdim16_nogeom_neighbors
 """
 import importlib
 import os
@@ -23,6 +23,8 @@ import numpy as np
 import pandas as pd
 import torch
 from torch.utils.data import DataLoader as TorchDataLoader, Subset
+
+from galaxy_counter.data.normalization import NORM_DICT
 
 # ---------------------------------------------------------------------------
 # Config (paths and targets from prepare_all.py)
@@ -52,7 +54,6 @@ PROCESSED_H5_LEGACY = "/data/vision/billf/scratch/pablomer/legacysurvey_hsc/prep
 FITS_TRAIN_PATH = "/data/vision/billf/scratch/pablomer/data/provabgs_legacysurvey_train_v2.fits"
 FITS_EVAL_PATH = "/data/vision/billf/scratch/pablomer/data/provabgs_legacysurvey_eval_v2.fits"
 FITS_DROP_COLS = {"rgb", "tok_image", "tok_image_hsc", "tok_spectrum_desi", "PROVABGS_MCMC", "PROVABGS_THETA_BF", "PROVABGS_LOGMSTAR"}
-NORM_DICT = {"hsc": [0.022, 0.05], "legacy": [0.023, 0.063], "legacy_zoom": [0.045, 0.078]}
 
 # Neighbors
 NEIGHBORS_HDF5 = os.getenv(

@@ -7,7 +7,6 @@ Use from a training script:
       NeighborsDataset,
       NeighborsDatasetRawRAM,
       collate_neighbors,
-      NORM_DICT,
   )
   train_dataset = NeighborsDataset(hdf5_path="path/to/neighbours.h5", ...)
   train_loader = DataLoader(
@@ -25,6 +24,7 @@ Use from a training script:
 import time
 
 from galaxy_counter.data.preprocessing import preprocess_image_v2
+from galaxy_counter.data.normalization import NORM_DICT
 from galaxy_counter.data.transforms import zoom_legacy_image
 
 import h5py
@@ -33,14 +33,6 @@ import torch
 from torch.utils.data import Dataset
 from tqdm import tqdm
 
-NORM_DICT = {
-    "hsc": [0.022, 0.05],
-    "legacy": [0.023, 0.063],
-    "legacy_zoom": [0.045, 0.078],
-    "hsc96": [0.00897, 0.0312],
-    "legacy96": [0.0108, 0.050],
-    "legacy96_zoom": [0.0173, 0.053],
-}
 
 
 def preprocess_raw_image(image, survey: str = "hsc", crop_size: int = 48, norm_dict: dict = NORM_DICT) -> torch.Tensor:
@@ -137,7 +129,7 @@ class NeighborsDataset(Dataset):
             sameins = torch.stack(sameins_list, dim=0)[:, :4] if sameins_list else torch.empty(0, 4, self.crop_size, self.crop_size)
         else:
             samegal = samegal[:4]
-            sameins = torch.stack(sameins_list, dim=0) if sameins_list else torch.empty(0, 3, self.crop_size, self.crop_size)
+            sameins = torch.stack(sameins_list, dim=0) if sameins_list else torch.empty(0, 4, self.crop_size, self.crop_size)
 
         metadata = {"anchor_survey": anchor_survey, "idx": idx, "num_same_instrument": len(sameins_list)}
         return target, samegal, sameins, metadata
@@ -447,7 +439,7 @@ class NeighborsDatasetRawRAM(Dataset):
             sameins = (
                 torch.stack(sameins_list, dim=0)
                 if sameins_list
-                else torch.empty(0, 3, self.crop_size, self.crop_size)
+                else torch.empty(0, 4, self.crop_size, self.crop_size)
             )
 
         metadata = {
@@ -530,138 +522,3 @@ class NeighborsSimpleDataset(Dataset):
             metadata[key] = _metadata_value_from_h5(val)
 
         return img_hsc, img_legacy, metadata
-
-
-if __name__ == "__main__":
-    import time
-    from tqdm import tqdm
-    from torch.utils.data import DataLoader
-
-    # neighbors_dataset = NeighborsDataset(
-    #     hdf5_path="/data/vision/billf/scratch/pablomer/data/neighbours_v2.h5",
-    # )
-    # batch_size = 8
-    # num_warmup = 25
-    # num_measure = 100
-
-    # loader = DataLoader(
-    #     neighbors_dataset,
-    #     batch_size=batch_size,
-    #     shuffle=False,
-    #     num_workers=4,
-    #     collate_fn=collate_neighbors,
-    #     persistent_workers=True,
-    #     pin_memory=True,
-    # )
-    # it = iter(loader)
-    # for _ in range(num_warmup):
-    #     next(it)
-    # start = time.time()
-    # for _ in tqdm(range(num_measure)):
-    #     next(it)
-    # elapsed = time.time() - start
-    # print(f"Average time per batch (steady state): {elapsed / num_measure:.4f}s")
-
-
-    #######################################################
-    # TESTING THE MEMORY LOADING OPTION
-        # CONFIGURATION
-    # Use the MERGED file path here
-    # H5_PATH = "/data/vision/billf/scratch/pablomer/data/neighbor_batches/neighbours_vds.h5"
-    H5_PATH = "/data/vision/billf/scratch/pablomer/data/neighbor_batches/neighbors_shard_0000.h5"
-    BATCH_SIZE = 64
-
-    # 1. Init Dataset (Loads to RAM)
-    dataset = NeighborsPrecomputedDataset(H5_PATH)
-
-    # 2. Init Loader
-    # Note: num_workers=0 is usually FASTER for in-memory datasets because
-    # it avoids pickling overhead between processes.
-    loader = DataLoader(
-        dataset,
-        batch_size=BATCH_SIZE,
-        shuffle=True, # We can shuffle freely now!
-        num_workers=0,
-        collate_fn=simple_collate
-    )
-
-    # Visualize first batch
-    first_batch = next(iter(loader))
-    plot_option2_first_batch(
-        first_batch,
-        save_path="neighbors_option2_first_batch.png",
-        num_samples=4,
-        max_neighbors_show=5,
-    )
-
-    num_batches_total = len(loader)  # may be small if using a single shard
-    NUM_BATCHES = min(100, num_batches_total)
-    print(f"\nStarting benchmark with Batch Size {BATCH_SIZE} ({num_batches_total} batches in dataset, timing {NUM_BATCHES})...")
-
-    # Warmup (don't exceed available batches)
-    iter_loader = iter(loader)
-    for _ in range(min(5, num_batches_total)):
-        next(iter_loader)
-
-    # Timing: run up to NUM_BATCHES or until iterator is exhausted
-    t_start = time.time()
-    count = 0
-    for i in tqdm(range(NUM_BATCHES), desc="Benchmark"):
-        try:
-            batch = next(iter_loader)
-        except StopIteration:
-            break
-        count += 1
-        # simulate transfer to GPU
-        # [x.cuda() for x in batch if isinstance(x, torch.Tensor)]
-
-    t_end = time.time()
-    if count == 0:
-        print("No batches to time.")
-    else:
-        total_samples = count * BATCH_SIZE
-        fps = total_samples / (t_end - t_start)
-        print(f"\nDone.")
-        print(f"Throughput: {fps:.1f} samples/sec")
-        print(f"Time per batch: {(t_end - t_start) / count * 1000:.2f} ms")
-
-
-    # #########################################################
-    # # TESTING OPTION 3: NeighborsDatasetRawRAM
-    # SOURCE_H5 = "/data/vision/billf/scratch/pablomer/data/neighbours_v2.h5"
-    # # Or test_neighbours.h5 for a quick check
-    # print("Initializing NeighborsDatasetRawRAM...")
-    # try:
-    #     dataset = NeighborsDatasetRawRAM(hdf5_path=SOURCE_H5, max_neighbors=5)
-    # except Exception as e:
-    #     print(f"Error loading dataset: {e}")
-    #     sys.exit(1)
-
-    # BATCH_SIZE = 64
-    # NUM_WORKERS = 4
-    # loader = DataLoader(
-    #     dataset,
-    #     batch_size=BATCH_SIZE,
-    #     shuffle=True,
-    #     num_workers=NUM_WORKERS,
-    #     collate_fn=collate_neighbors,
-    #     persistent_workers=(NUM_WORKERS > 0),
-    # )
-
-    # print(f"\nStarting benchmark on {len(dataset)} samples with {NUM_WORKERS} workers...")
-    # iter_loader = iter(loader)
-    # for _ in range(5):
-    #     next(iter_loader)
-
-    # t_start = time.time()
-    # count = 0
-    # for i, batch in enumerate(tqdm(loader)):
-    #     count += 1
-    #     if i >= 99:
-    #         break
-    # t_end = time.time()
-    # total_samples = count * BATCH_SIZE
-    # duration = t_end - t_start
-    # print(f"\n--- Results ---")
-    # print(f"Throughput: {total_samples / duration:.1f} samples/sec")
-    # print(f"Time per batch: {(duration / count) * 1000:.2f} ms")

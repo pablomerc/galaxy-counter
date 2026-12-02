@@ -1,7 +1,7 @@
 """
 Downstream prediction for baseline (mean/std) features from baseline_all.py.
 
-Loads downstream_neighbors_baseline.h5 (features/hsc, features/legacy, features/hsc_legacy + labels),
+Loads downstream_neighbors_baseline.h5 (from galaxy_counter.downstream.prepare_pixel_baseline) (features/hsc, features/legacy, features/hsc_legacy + labels),
 trains MLP regressors for the same neighbor tasks as predict_all.py:
   - instrument_neighbors_legacy
   - instrument_neighbors_hsc (+ derived hsc_*_psf_fwhm)
@@ -9,9 +9,8 @@ trains MLP regressors for the same neighbor tasks as predict_all.py:
 Uses the concatenated hsc_legacy (16-dim) features. Outputs CSV with task, target,
 r2_baseline, mae_baseline, r2_mean, mae_mean.
 
-Run from galaxy_model/ or downstream_evaluation/:
-  python downstream_evaluation/final/predict_baseline.py
-  python downstream_evaluation/final/predict_baseline.py --output-dir downstream_evaluation/final
+Run:
+  python -m galaxy_counter.downstream.train_probes_pixel_baseline --output-dir outputs/downstream
 """
 import argparse
 import csv

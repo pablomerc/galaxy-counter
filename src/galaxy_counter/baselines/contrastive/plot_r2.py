@@ -1,17 +1,19 @@
 """
-makeplot_v2_contrastive.py
-
-Reads predict_all_contrastive CSV and plots R² bar chart.
+Reads the train_probes CSV of the contrastive baseline and plots an R² bar chart.
 
 Run:
-  python makeplot_v2_contrastive.py --suffix contrastive_latest
+  python -m galaxy_counter.baselines.contrastive.plot_r2 --suffix contrastive_latest
 """
 from pathlib import Path
 import argparse
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-import scienceplots
+try:
+    import scienceplots  # noqa: F401  (registers the 'science' style)
+    _HAVE_SCIENCEPLOTS = True
+except ImportError:
+    _HAVE_SCIENCEPLOTS = False
 
 _here = Path(__file__).resolve().parent
 
@@ -101,7 +103,8 @@ def load_and_process(csv_path, include_hsc_provabgs=False):
 
 
 def make_plot(df, out_path, suffix):
-    plt.style.use(["science", "no-latex"])
+    if _HAVE_SCIENCEPLOTS:
+        plt.style.use(["science", "no-latex"])
 
     group_order = [GROUP_PHYSICS, GROUP_LEGACY, GROUP_HSC]
     df["group_rank"] = df["group"].map({g: i for i, g in enumerate(group_order)})

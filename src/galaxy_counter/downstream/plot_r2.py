@@ -13,14 +13,18 @@ Changes:
 7) Adds BLANK SPACE between groups for better separation.
 
 Run:
-  python make_plot_v2.py --suffix zdim16_nogeom_neighbors
+  python -m galaxy_counter.downstream.plot_r2 --suffix zdim16_nogeom_neighbors --output-dir outputs/downstream
 """
 from pathlib import Path
 import argparse
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-import scienceplots
+try:
+    import scienceplots  # noqa: F401  (registers the 'science' style)
+    _HAVE_SCIENCEPLOTS = True
+except ImportError:
+    _HAVE_SCIENCEPLOTS = False
 
 _here = Path(__file__).resolve().parent
 
@@ -130,7 +134,8 @@ def load_and_process(csv_path):
 
 def make_plot(df, out_path, suffix):
     """Generate single horizontal plot with shaded backgrounds and gaps."""
-    plt.style.use(["science", "no-latex"])  # publication style; use "nature" or "ieee" for other journals
+    if _HAVE_SCIENCEPLOTS:
+        plt.style.use(["science", "no-latex"])  # publication style
 
     # Define order: Physics -> Legacy -> HSC
     group_order = [GROUP_PHYSICS, GROUP_LEGACY, GROUP_HSC]

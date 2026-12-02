@@ -1,8 +1,8 @@
 """
 kNN query visualization for contrastive neighbor latents.
 
-Same behavior as galaxy_model/neighbor_search/search_neighbors.py, but reads
-latents produced by contrastive_neighbors/make_latents_all.py.
+Same behavior as galaxy_counter.retrieval.search, but reads latents produced
+by galaxy_counter.baselines.contrastive.build_latents.
 """
 
 import argparse

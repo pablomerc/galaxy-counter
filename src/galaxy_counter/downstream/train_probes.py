@@ -1,5 +1,5 @@
 """
-Downstream prediction for all targets from prepare_all.py H5s.
+Downstream prediction for all targets from the prepare_embeddings H5s.
 
 Uses one set of H5s per suffix (downstream_mmu_{suffix}.h5, downstream_legacy_provabgs_{suffix}.h5,
 downstream_neighbors_{suffix}.h5), each with real / untrained embeddings.
@@ -15,9 +15,8 @@ For each task we train on real embeddings with BOTH encoder1 (physics) and encod
 untrained. Also computes mean baseline (predicting training mean). Saves one CSV with columns: task, target,
 r2_physics, r2_instrument, r2_untrained, r2_mean, mae_physics, mae_instrument, mae_untrained, mae_mean.
 
-Run from galaxy_model/ or downstream_evaluation/:
-  python downstream_evaluation/final/predict_all.py --suffix zdim16_nogeom_neighbors
-  python downstream_evaluation/final/predict_all.py --suffix zdim16_nogeom_neighbors --output-dir downstream_evaluation/final
+Run:
+  python -m galaxy_counter.downstream.train_probes --suffix zdim16_nogeom_neighbors --output-dir outputs/downstream
 """
 import argparse
 import csv

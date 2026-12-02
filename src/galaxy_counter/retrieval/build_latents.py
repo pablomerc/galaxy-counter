@@ -3,7 +3,7 @@ Build a large HDF5 of physics and instrument embeddings for the neighbors datase
 for fast kNN search in latent space.
 
 Uses the same pretrained model and loading convention as
-downstream_evaluation/final/prepare_all.py. Loads NeighborsSimpleDataset for the
+galaxy_counter.downstream.prepare_embeddings. Loads NeighborsSimpleDataset for the
 first N examples (default 200k), runs encoder_1 (physics) and encoder_2 (instrument)
 on both HSC and Legacy images, and saves:
   - index_mmu: row index in the original neighbours HDF5 (for loading images later)
@@ -13,8 +13,8 @@ on both HSC and Legacy images, and saves:
   - legacy_physics_embedding: encoder_1(legacy), shape (N, D1)
   - legacy_instrument_embedding: encoder_2(legacy), shape (N, D2)
 
-Run from galaxy_model/:
-  python neighbor_search/make_latents_all.py --checkpoint PATH --module double_train_fm_neighbors.py
+Run:
+  python -m galaxy_counter.retrieval.build_latents --checkpoint PATH --suffix myrun
 """
 import importlib
 from pathlib import Path

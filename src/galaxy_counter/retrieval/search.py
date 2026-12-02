@@ -7,10 +7,10 @@ then for each query separately:
 Physics (and instrument) kNN are computed in a combined HSC+Legacy embedding space, so neighbors
 can come from either survey. The plot labels each neighbor with where it was found, e.g. "(HSC)" or "(Legacy)".
 
-Requires latents file with legacy_physics_embedding and legacy_instrument_embedding (run make_latents_all.py).
-Run from galaxy_model/:
-  python neighbor_search/search_neighbors.py --latents neighbor_search/neighbor_latents_<suffix>.h5
-  python neighbor_search/search_neighbors.py --latents ... --index 5 --out query_5.png
+Requires latents file with legacy_physics_embedding and legacy_instrument_embedding (run galaxy_counter.retrieval.build_latents).
+Run:
+  python -m galaxy_counter.retrieval.search --latents neighbor_latents_<suffix>.h5
+  python -m galaxy_counter.retrieval.search --latents ... --index 5 --out query_5.png
 """
 from pathlib import Path
 from typing import Optional

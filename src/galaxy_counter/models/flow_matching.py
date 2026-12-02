@@ -1,21 +1,27 @@
+"""Conditional flow-matching model with two conditioning encoders.
+
+``ConditionalFlowMatchingModule`` learns to generate an image of an object as
+seen by one instrument, conditioned on
+
+* the same object seen by the *other* instrument (``encoder_1``, the
+  "physics" encoder), and
+* a few *other* objects seen by the *same* instrument (``encoder_2``, the
+  "instrument" encoder).
+
+See ``docs/architecture.md`` for the full description.
+"""
+
+import time
+from pathlib import Path
+from typing import Optional
+
+import pytorch_lightning as pl
+import timm
 import torch
 import torch.nn as nn
-import pytorch_lightning as pl
-import wandb
-import timm
-import time
-import sys
-import shutil
-import datetime
-from pathlib import Path
-from diffusers import UNet2DConditionModel, UNet2DModel
-from typing import Optional
+from diffusers import UNet2DConditionModel
 from torch.optim import AdamW
 from torch.optim.lr_scheduler import CosineAnnealingLR
-import geomloss
-import umap
-import numpy as np
-
 
 
 class ResNetEncoder(nn.Module):
@@ -182,6 +188,8 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
 
         # Initialize geometric loss function once (reused across all training steps)
         if self.lambda_geometric > 0:
+            import geomloss  # optional dependency, only needed for the geometric loss
+
             self.geom_loss_fn = geomloss.SamplesLoss(
                 loss='sinkhorn',
                 p=2,
@@ -816,6 +824,7 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
             legacy_batch: Legacy images (B, C, H, W)
         """
         import matplotlib.pyplot as plt
+        import umap  # optional dependency, only needed for the validation UMAP
 
         # Encode images with both encoders
         hsc_embeddings_1 = self.encoder_1(hsc_batch)  # (B, seq_len, embed_dim)
@@ -1006,12 +1015,3 @@ def is_h100_gpu() -> bool:
             return True
 
     return False
-
-
-if __name__ == "__main__":
-    _script_dir = Path(__file__).resolve().parent
-    _train_script = _script_dir / "neighbours_train.py"
-    print("This module is not intended to be run directly.", file=sys.stderr)
-    print(f"Run the neighbors training script instead: {_train_script}", file=sys.stderr)
-    print("  python neighbours_train.py", file=sys.stderr)
-    sys.exit(1)

@@ -1,9 +1,9 @@
-'''
-Script for preprocessing galaxy images.
+"""Raw-image preprocessing for HSC and Legacy Survey stamps.
 
-Following the AION-1 Paper from Parker at al 2025.
-
-'''
+Follows the AION-1 preprocessing (Parker et al. 2025): centre crop, per-band
+clamp, zeropoint rescaling of HSC to the Legacy (22.5) scale, and arcsinh range
+compression. ``preprocess_image_v2`` is the entry point the datasets use.
+"""
 from __future__ import annotations
 import torch
 
@@ -271,103 +271,3 @@ def preprocess_image_v2(image: torch.Tensor, crop_size: int = 96, survey: str = 
         processed = processed.squeeze(0)
 
     return processed
-
-
-def main():
-    """Demonstrate the full preprocessing pipeline."""
-    import glob
-    import os
-    import numpy as np
-    from datasets import load_dataset
-
-    # Load dataset
-    dataset_path = '/mnt/scratch/legacysurvey_hsc_crossmatched/data'
-    pattern = os.path.join(dataset_path, "*.parquet")
-    all_files = sorted(glob.glob(pattern))
-    dataset = load_dataset("parquet", data_files=all_files, split="train")
-
-    idx = 10
-    example_record = dataset[idx]
-
-    # Get HSC image
-    hsc_image = np.array(example_record['hsc_image']['flux'])
-    hsc_image_tensor = torch.from_numpy(hsc_image).float()
-    print(f"Original HSC image shape: {hsc_image_tensor.shape}")
-
-    # Define bands
-    bands_in = ['HSC-G', 'HSC-R', 'HSC-I', 'HSC-Z', 'HSC-Y']
-    im_full = hsc_image_tensor.unsqueeze(0)  # Add batch dimension: [1, 5, 160, 160]
-
-    print("\n" + "=" * 60)
-    print("FULL PREPROCESSING PIPELINE")
-    print("=" * 60)
-    print(f"\n1. Original image shape: {im_full.shape}")
-    print(f"   Range: [{im_full.min():.4f}, {im_full.max():.4f}]")
-
-    # Step 1: Center crop
-    cropper = CenterCrop(crop_size=96)
-    im_cropped = cropper(im_full)
-    print(f"\n2. After center_crop (96x96): {im_cropped.shape}")
-    print(f"   Range: [{im_cropped.min():.4f}, {im_cropped.max():.4f}]")
-
-    # Step 2: Clamp
-    clamper = Clamp()
-    im_clamped = clamper(im_cropped.clone(), bands_in)
-    print(f"\n3. After clamp: {im_clamped.shape}")
-    print(f"   Range: [{im_clamped.min():.4f}, {im_clamped.max():.4f}]")
-    print(f"   (Clamped to band-specific ranges)")
-
-    # Step 3: Rescale to Legacy Survey
-    survey = get_survey(bands_in)
-    rescaler = RescaleToLegacySurvey()
-    im_rescaled = rescaler.forward(im_clamped.clone(), survey)
-    print(f"\n4. After rescale.forward (survey={survey}): {im_rescaled.shape}")
-    print(f"   Range: [{im_rescaled.min():.4f}, {im_rescaled.max():.4f}]")
-    zpscale = rescaler.convert_zeropoint(27.0) if survey == "HSC" else 1.0
-    print(f"   Zeropoint scale factor: {zpscale:.6f}")
-
-    # Step 4: Range compression
-    range_compression_factor = 0.01
-    mult_factor = 10.0
-    range_compressor = RangeCompress(
-        range_compression_factor=range_compression_factor,
-        mult_factor=mult_factor,
-    )
-    im_range_compressed = range_compressor.forward(im_rescaled.clone())
-    print(f"\n5. After range_compress: {im_range_compressed.shape}")
-    print(f"   Range: [{im_range_compressed.min():.4f}, {im_range_compressed.max():.4f}]")
-    print(f"   range_compression_factor: {range_compression_factor}")
-    print(f"   mult_factor: {mult_factor}")
-    print(f"   Formula: arcsinh(x / {range_compression_factor}) * {range_compression_factor} * {mult_factor}")
-
-    # Summary
-    print("\n" + "=" * 60)
-    print("SUMMARY OF TRANSFORMATIONS")
-    print("=" * 60)
-    print(f"Original range:      [{im_full.min():.4f}, {im_full.max():.4f}]")
-    print(f"Cropped range:      [{im_cropped.min():.4f}, {im_cropped.max():.4f}]")
-    print(f"Clamped range:      [{im_clamped.min():.4f}, {im_clamped.max():.4f}]")
-    print(f"Rescaled range:     [{im_rescaled.min():.4f}, {im_rescaled.max():.4f}]")
-    print(f"Range compressed:   [{im_range_compressed.min():.4f}, {im_range_compressed.max():.4f}]")
-    print("=" * 60)
-
-    # Demonstrate using the convenience function
-    print("\n" + "=" * 60)
-    print("USING CONVENIENCE FUNCTION: preprocess_image()")
-    print("=" * 60)
-    im_preprocessed = preprocess_image(
-        im_full,
-        bands_in,
-        crop_size=96,
-        range_compression_factor=range_compression_factor,
-        mult_factor=mult_factor,
-        apply_range_compression=True,
-    )
-    print(f"Preprocessed image shape: {im_preprocessed.shape}")
-    print(f"Preprocessed image range: [{im_preprocessed.min():.4f}, {im_preprocessed.max():.4f}]")
-    print("=" * 60)
-
-
-
-if __name__ == "__main__":
-    main()

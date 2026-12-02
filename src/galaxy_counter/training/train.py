@@ -7,9 +7,11 @@ Uses NeighborsDataset from neighbors.py. No lenses, no masking, no multi-size.
 import os
 import torch
 
-# Force regular hipBLAS instead of hipBLASLt — hipBLASLt is buggy on MI210
-# for certain matrix shapes and causes HIPBLAS_STATUS_INVALID_VALUE at runtime.
-torch.backends.cuda.preferred_blas_library("hipblas")
+# AMD MI210 only: hipBLASLt fails on some matrix shapes (HIPBLAS_STATUS_INVALID_VALUE),
+# so prefer plain hipBLAS. On CUDA builds "hipblas" is not a valid choice and the
+# call raises; the guard makes this a no-op there.
+if getattr(torch.version, "hip", None):
+    torch.backends.cuda.preferred_blas_library("hipblas")
 
 # Print immediately so you see the script started (heavy imports below can take 1–2 min)
 print("neighbours_train: loading imports...", flush=True)
