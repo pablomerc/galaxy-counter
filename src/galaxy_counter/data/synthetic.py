@@ -254,3 +254,25 @@ def write_hsc_legacy_h5(
             f.create_dataset(f"legacy_GALDEPTH_{b}", data=(0.5 / noise_leg[field] ** 2).astype(np.float32))
             f.create_dataset(f"legacy_NOBS_{b}", data=nobs[field, j].astype(np.int16))
     return path
+
+
+def main(argv=None) -> None:
+    import argparse
+
+    ap = argparse.ArgumentParser(description="Write a toy two-instrument survey.")
+    ap.add_argument("--out", default="outputs/toy/toy_survey.h5", help="output HDF5 path")
+    ap.add_argument("--layout", choices=["generic", "hsc_legacy"], default="generic")
+    ap.add_argument("--n-pairs", type=int, default=None, help="objects seen by both instruments")
+    ap.add_argument("--seed", type=int, default=0)
+    args = ap.parse_args(argv)
+    if args.layout == "generic":
+        kw = {} if args.n_pairs is None else {"n_pairs": args.n_pairs}
+        out = write_generic_h5(args.out, seed=args.seed, **kw)
+    else:
+        kw = {} if args.n_pairs is None else {"n_pairs": args.n_pairs}
+        out = write_hsc_legacy_h5(args.out, seed=args.seed, **kw)
+    print(f"wrote {out}")
+
+
+if __name__ == "__main__":
+    main()

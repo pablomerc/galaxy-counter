@@ -1,0 +1,39 @@
+# The HSC x Legacy configuration of the paper model (48x48, 4 bands, zdim 16, no geometric loss).
+#
+#   python -m galaxy_counter.training.train --config configs/train_paper.yaml
+#
+# Reads pre-baked batches (data.mode: precomputed). Set the file with
+# `precomputed_h5` in configs/paths.yaml, GALAXY_COUNTER_PRECOMPUTED_H5, or data.path.
+# 1.5M steps divided over 4 GPUs = 375k optimizer steps per GPU, batch 64 per GPU.
+run:
+  name: neighbours-48x48-zdim16-geom0.0
+  seed: 42
+data:
+  mode: precomputed
+  batch_size: 64
+  val_ratio: 0.05
+  num_workers: 0          # the precomputed dataset lives in RAM; workers only add pickling overhead
+model:
+  in_channels: 4
+  cond_channels: 4
+  image_size: 48
+  model_channels: 128
+  channel_mult: [1, 2, 4, 4]
+  cross_attention_dim: 16
+  lr: 1.0e-4
+  lr_schedule: paper      # reproduces the published runs; use cosine for new runs (see docs/training.md)
+  num_sample_images: 10
+  num_mse_images: 32
+  num_integration_steps: 250
+  lambda_generative: 1.0
+  lambda_geometric: 0.0
+trainer:
+  num_steps: 1500000
+  scale_steps_by_devices: true
+  devices: 4
+  precision: bf16-mixed
+  val_check_interval: 1000
+  checkpoint_every_n_steps: 1000
+logger:
+  kind: wandb
+  project: galaxy-flow-matching-neighbours
