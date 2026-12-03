@@ -35,7 +35,7 @@ NORM_DICT = {
 # Mean change: 0.020075
 # Std change:  0.012059
 
-# For 96x96 images - based on 10k examples '/data/vision/billf/scratch/pablomer/legacysurvey_hsc/data/preprocessed_hsc_legacy_laptop.h5'
+# For 96x96 images - measured on 10k examples of the preprocessed paired file
 # 'hsc96': [0.00897, 0.0312]
 # 'legacy96': [0.0108, 0.050]
 # 'legacy96_zoom': [0.0173, 0.053]

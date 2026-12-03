@@ -202,7 +202,7 @@ def main(argv=None) -> None:
     ap.add_argument("--n-pairs", type=int, default=12, help="objects highlighted across instruments")
     ap.add_argument("--seed", type=int, default=0, help="seed for the object subset and highlighted pairs")
     ap.add_argument("--umap-seed", type=int, default=42)
-    ap.add_argument("--out", default=None, help="figure path (.png or .pdf); default outputs/umap/umap_<layout>.png")
+    ap.add_argument("--out", default=None, help="figure path (.png or .pdf); default <output_dir>/umap/umap_<layout>.png (paths key output_dir, ./outputs)")
     ap.add_argument("--save-npz", action="store_true", help="also save the UMAP coordinates and ratios next to the figure")
     ap.add_argument("--device", default=None, help="cpu / cuda (default: cuda if available)")
     args = ap.parse_args(argv)

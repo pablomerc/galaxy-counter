@@ -647,6 +647,12 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
         num_samples_per_cond = 5  # number of generated samples per row in main grid
         num_cols = 3 + num_samples_per_cond + 1  # samegal + sameins_first + target + samples + mean
 
+        def _rgb3(x_chw: torch.Tensor) -> torch.Tensor:
+            """First three channels for display; repeat the last channel when C < 3."""
+            if x_chw.shape[0] >= 3:
+                return x_chw[:3]
+            return torch.cat([x_chw, x_chw[-1:].repeat(3 - x_chw.shape[0], 1, 1)], dim=0)
+
         def _row_scale_rgb(x_chw: torch.Tensor, vmin, vmax) -> torch.Tensor:
             """
             Scale a (3,H,W) tensor to (H,W,3) in [0,1] using fixed per-channel vmin/vmax.
@@ -698,28 +704,28 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
             # (A) ORIGINAL PLOTTING ROW
             # =========================
             # SameGal column
-            samegal_rgb = self._normalize_for_vis(samegal[0, :3]).cpu().permute(1, 2, 0).numpy()
+            samegal_rgb = self._normalize_for_vis(_rgb3(samegal[0])).cpu().permute(1, 2, 0).numpy()
             axes_orig[i, 0].imshow(samegal_rgb)
             axes_orig[i, 0].axis("off")
 
             # SameIns (first) column
-            sameins_first_rgb = self._normalize_for_vis(sameins_first[0, 0, :3]).cpu().permute(1, 2, 0).numpy()
+            sameins_first_rgb = self._normalize_for_vis(_rgb3(sameins_first[0, 0])).cpu().permute(1, 2, 0).numpy()
             axes_orig[i, 1].imshow(sameins_first_rgb)
             axes_orig[i, 1].axis("off")
 
             # Target column
-            target_rgb = self._normalize_for_vis(target[0, :3]).cpu().permute(1, 2, 0).numpy()
+            target_rgb = self._normalize_for_vis(_rgb3(target[0])).cpu().permute(1, 2, 0).numpy()
             axes_orig[i, 2].imshow(target_rgb)
             axes_orig[i, 2].axis("off")
 
             # Sample columns
             for j in range(num_samples_per_cond):
-                sample_rgb = self._normalize_for_vis(samples[j, :3]).cpu().permute(1, 2, 0).numpy()
+                sample_rgb = self._normalize_for_vis(_rgb3(samples[j])).cpu().permute(1, 2, 0).numpy()
                 axes_orig[i, 3 + j].imshow(sample_rgb)
                 axes_orig[i, 3 + j].axis("off")
 
             # Mean column
-            mean_rgb = self._normalize_for_vis(mean_sample[0, :3]).cpu().permute(1, 2, 0).numpy()
+            mean_rgb = self._normalize_for_vis(_rgb3(mean_sample[0])).cpu().permute(1, 2, 0).numpy()
             axes_orig[i, -1].imshow(mean_rgb)
             axes_orig[i, -1].axis("off")
 
@@ -727,7 +733,7 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
             # (B) ROW-SCALED PLOTTING
             # =========================
             # Compute per-channel vmin/vmax from the TARGET for this row
-            target_chw = target[0, :3]  # (3,H,W)
+            target_chw = _rgb3(target[0])  # (3,H,W)
 
             # Use min/max (exactly matches your "if flux=10 is max in target" idea)
             vmin = target_chw.amin(dim=(1, 2))  # (3,)
@@ -739,28 +745,28 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
             # vmax = torch.quantile(flat, 0.99, dim=1)
 
             # SameGal column
-            samegal_vis = _row_scale_rgb(samegal[0, :3], vmin, vmax).detach().cpu().numpy()
+            samegal_vis = _row_scale_rgb(_rgb3(samegal[0]), vmin, vmax).detach().cpu().numpy()
             axes_row[i, 0].imshow(samegal_vis)
             axes_row[i, 0].axis("off")
 
             # SameIns (first) column
-            sameins_first_vis = _row_scale_rgb(sameins_first[0, 0, :3], vmin, vmax).detach().cpu().numpy()
+            sameins_first_vis = _row_scale_rgb(_rgb3(sameins_first[0, 0]), vmin, vmax).detach().cpu().numpy()
             axes_row[i, 1].imshow(sameins_first_vis)
             axes_row[i, 1].axis("off")
 
             # Target column
-            target_vis = _row_scale_rgb(target[0, :3], vmin, vmax).detach().cpu().numpy()
+            target_vis = _row_scale_rgb(_rgb3(target[0]), vmin, vmax).detach().cpu().numpy()
             axes_row[i, 2].imshow(target_vis)
             axes_row[i, 2].axis("off")
 
             # Sample columns
             for j in range(num_samples_per_cond):
-                samp_vis = _row_scale_rgb(samples[j, :3], vmin, vmax).detach().cpu().numpy()
+                samp_vis = _row_scale_rgb(_rgb3(samples[j]), vmin, vmax).detach().cpu().numpy()
                 axes_row[i, 3 + j].imshow(samp_vis)
                 axes_row[i, 3 + j].axis("off")
 
             # Mean column
-            mean_vis = _row_scale_rgb(mean_sample[0, :3], vmin, vmax).detach().cpu().numpy()
+            mean_vis = _row_scale_rgb(_rgb3(mean_sample[0]), vmin, vmax).detach().cpu().numpy()
             axes_row[i, -1].imshow(mean_vis)
             axes_row[i, -1].axis("off")
 
@@ -1086,7 +1092,7 @@ def is_h100_gpu() -> bool:
     return False
 
 
-# Hyperparameters that checkpoints trained in the research repo (tess-generative) carry for
+# Hyperparameters that checkpoints trained with the authors' research code carry for
 # model variants this package does not include. Such a checkpoint has exactly this
 # architecture when every one of them is at its "off" value, and then loads here.
 _RESEARCH_VARIANT_OFF_VALUES = {
@@ -1103,7 +1109,7 @@ _RESEARCH_VARIANT_OFF_VALUES = {
 
 
 def load_checkpoint(path, map_location="cpu", strict: bool = True, **overrides) -> "ConditionalFlowMatchingModule":
-    """Load a checkpoint in eval mode, including the paper checkpoints trained in tess-generative.
+    """Load a checkpoint in eval mode, including the paper checkpoints trained with the research code.
 
     ``ConditionalFlowMatchingModule.load_from_checkpoint`` rejects hyperparameters the
     class does not know. Checkpoints from the research code store a few extra ones

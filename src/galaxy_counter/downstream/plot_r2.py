@@ -1,7 +1,5 @@
 """
-make_plot_v2.py
-
-Reads predict_all CSV and plots R² bar chart.
+Reads the train_probes CSV (predict_all_<suffix>.csv) and plots an R² bar chart.
 
 Changes:
 1) Single long horizontal plot.

@@ -247,7 +247,7 @@ def main():
         description="Show query image and top-k neighbors in instrument and physics space."
     )
     p.add_argument("--latents", type=Path, default=None, help="Path to neighbor_latents_*.h5 (default: single neighbor_latents_*.h5 in script dir)")
-    p.add_argument("--index", type=int, default=10, help="Dataset index (0 .. N-1); default 0")
+    p.add_argument("--index", type=int, default=10, help="Dataset index (0 .. N-1); default 10")
     p.add_argument(
         "--batch-start",
         type=int,

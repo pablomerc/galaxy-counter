@@ -1,27 +1,23 @@
 """
 Compact neighbor plot for a single query index.
 
-This script reuses the neighbor selections from neighbors_summary.csv (the same
-ones used to create query_*.png via search_neighbors.py) and rearranges them
-into a focused layout:
+This script reuses the neighbour selections from neighbors_summary.csv (written by
+galaxy_counter.retrieval.search) and rearranges them into a focused layout:
 
 - HSC block (top 4 rows):
     - Column 0: Query HSC (same image repeated on each row)
-    - Column 1: HSC inst kNN 1,2,3,4
-    - Column 2: HSC phys kNN 1,2,3,10
+    - Column 1: HSC physics-space kNN
+    - Column 2: HSC instrument-space kNN
 
-- Legacy block (bottom 4 rows):
-    - Column 0: Query Legacy
-    - Column 1: Legacy inst kNN 1,2,3,4
-    - Column 2: Legacy phys kNN 1,2,3,4
+- Legacy block (bottom 4 rows): the same for the Legacy query.
 
 Visualization uses the same per-image percentile clipping + min/max scaling
 as tests/triplet_images.py (via tensor_to_rgb), but with images loaded directly
 from neighbours_v2.h5 (full 160x160, center-cropped to 64x64).
 
-Run from galaxy_model/:
+Run:
 
-  python neighbor_search/neighbors_plot.py --query-idx 80
+  python -m galaxy_counter.retrieval.plot_query --query-idx 80
 
 You can override the CSV / HDF5 paths and output path via flags.
 """
