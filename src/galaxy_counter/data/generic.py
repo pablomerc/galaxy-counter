@@ -85,13 +85,15 @@ def save_generic_h5(
     has_b: Optional[np.ndarray] = None,
     survey_names: Sequence[str] = ("a", "b"),
     labels: Optional[dict[str, np.ndarray]] = None,
+    attrs: Optional[dict] = None,
 ):
     """Write arrays in the generic layout (one row per object) and return the path.
 
     ``images_a`` / ``images_b`` are (N, C, H, W) preprocessed images (zeros where an
     instrument did not observe the object, with ``has_a`` / ``has_b`` False there);
     ``neighbor_idx_*`` are (N, K) row indices with -1 padding (see
-    :mod:`galaxy_counter.data.neighbor_index`); ``labels`` are (N,) catalogue columns.
+    :mod:`galaxy_counter.data.neighbor_index`); ``labels`` are (N,) catalogue columns;
+    ``attrs`` are extra file attributes (bands, pixel scales, units, preprocessing settings).
     Run :func:`check_generic_h5` on the result.
     """
     from pathlib import Path
@@ -101,6 +103,8 @@ def save_generic_h5(
     path.parent.mkdir(parents=True, exist_ok=True)
     with h5py.File(path, "w") as f:
         f.attrs["survey_names"] = [str(x) for x in survey_names]
+        for key, value in (attrs or {}).items():
+            f.attrs[key] = value
         f.create_dataset("images_a", data=np.asarray(images_a, dtype=np.float32))
         f.create_dataset("images_b", data=np.asarray(images_b, dtype=np.float32))
         f.create_dataset("neighbor_idx_a", data=np.asarray(neighbor_idx_a, dtype=np.int64))
@@ -286,6 +290,8 @@ def check_generic_h5(h5_path: str, sample: int = 256) -> list[tuple[str, str]]:
         if h != w:
             err(f"images must be square; got {h}x{w}")
         info(f"{n} rows, {c} channels, {h}x{w} pixels -> model in_channels=cond_channels={c}, image_size={h}")
+        if h % 8:
+            err(f"image size {h} must be divisible by 8 (the UNet halves it three times)")
         if h < 32:
             warn(f"{h}x{h} images give the ResNet-18 encoder a 1x1 map (1 token); 32-48 px is the tested range")
 

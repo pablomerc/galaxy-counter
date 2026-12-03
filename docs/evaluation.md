@@ -50,8 +50,13 @@ Its held-out R² measures how much of that property the embedding carries.
 
 ```bash
 python -m galaxy_counter.data.synthetic --out outputs/toy/toy_survey.h5
-python -m galaxy_counter.training.train --config configs/train_toy.yaml   # about 6 min on 4 CPU cores
+python -m galaxy_counter.training.train --config configs/train_toy.yaml   # several minutes on 4 CPU cores
 ```
+
+The toy config's 300 steps are a smoke test: the code below runs, but the steps are too few to
+expect a clear difference between the trained and untrained columns. Train longer before you
+read the table, e.g. on a GPU with `--set trainer.num_steps=3000`
+([notebook 01](../notebooks/01_quickstart.ipynb) shows the probes after a 3000-step GPU run).
 
 ```python
 import torch
@@ -100,6 +105,11 @@ legacy = torch.stack([preprocess_raw_image(im, "legacy", 48)[:4] for im in raw_l
 - **Compare with an untrained model of the same architecture.** Random convolutional features
   already carry a lot of information, so a high R² alone means little. Look at the gain over the
   untrained column and at the contrast between the two latents.
+- **Which untrained model.** With `encoder_zero_init_last=True` (the paper setting) an untrained
+  encoder's tokens see only a sparse grid of pixels away from the stamp centre, so its probes are
+  close to zero and it is a weak baseline. For a fairer baseline also build a twin with
+  `encoder_zero_init_last=False` (every pixel visible): on the paper model's colour probe it reaches
+  R² 0.69-0.80 against 0.35-0.45 for the default twin (notebook 04).
 - **Leakage** shows up off the diagonal: a physics latent that predicts PSF size, or an
   instrument latent that predicts galaxy size.
 - Some values belong to the sky position, not the object. Sky neighbours share Galactic
@@ -171,6 +181,9 @@ umaps = latent_umaps(emb, ("hsc", "legacy"))
 fig = plot_latent_umaps(umaps, ["HSC", "Legacy"], color_by=labels["legacy_PSFSIZE_G"],
                         color_label="legacy_PSFSIZE_G")
 ```
+
+`color_by` takes one value per object (both views get the same colour) or a pair
+`(values_a, values_b)` for properties that differ per instrument, such as each view's PSF size.
 
 ## 2. The HSC x Legacy development pipeline
 

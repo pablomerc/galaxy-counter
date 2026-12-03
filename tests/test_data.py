@@ -95,3 +95,16 @@ def test_save_generic_h5_round_trip(tmp_path):
     ds = GenericNeighborsDataset(str(path), max_neighbors=3)
     assert ds.survey_names == ("left", "right") and len(ds) == n and ds[1][2].shape == (3, 2, 32, 32)
     assert set(ds.label_keys) == {"group", "z"}
+
+
+def test_save_attrs_and_size_check(tmp_path):
+    from galaxy_counter.data.generic import check_generic_h5, save_generic_h5
+
+    n = 12
+    imgs = np.zeros((n, 1, 36, 36), np.float32)
+    nb = np.tile(np.arange(1, 4), (n, 1)) % n
+    nb[np.arange(n)[:, None] == nb] = -1
+    path = save_generic_h5(tmp_path / "odd.h5", imgs, imgs, nb, nb, attrs={"bands": "r", "pixel_scale": 0.2})
+    with h5py.File(path) as f:
+        assert f.attrs["bands"] == "r" and f.attrs["pixel_scale"] == 0.2
+    assert any("divisible by 8" in m for lvl, m in check_generic_h5(str(path)) if lvl == "error")

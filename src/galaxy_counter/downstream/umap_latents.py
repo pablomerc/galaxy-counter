@@ -91,14 +91,15 @@ def plot_latent_umaps(
     survey_labels: Optional[Sequence[str]] = None,
     n_pairs: int = 12,
     pair_seed: int = 0,
-    color_by: Optional[np.ndarray] = None,
+    color_by=None,
     color_label: Optional[str] = None,
     point_size: float = 6.0,
 ):
     """Figure with the physics and instrument maps side by side.
 
     Points are coloured by instrument, and ``n_pairs`` random objects are joined across
-    instruments. With ``color_by`` (one value per object), a second row colours the
+    instruments. With ``color_by`` (one value per object, or a pair ``(values_a, values_b)``
+    for per-instrument properties such as each view's PSF), a second row colours the
     same maps by that property instead.
     """
     import matplotlib.pyplot as plt
@@ -132,7 +133,10 @@ def plot_latent_umaps(
 
         if color_by is not None:
             ax2 = axes[1, col]
-            vals = np.concatenate([color_by, color_by])
+            if isinstance(color_by, (tuple, list)) and len(color_by) == 2:
+                vals = np.concatenate([np.asarray(color_by[0]), np.asarray(color_by[1])])
+            else:
+                vals = np.concatenate([color_by, color_by])
             lo, hi = np.nanpercentile(vals, [2, 98])
             sc = ax2.scatter(*np.concatenate([xa, xb]).T, s=point_size, c=vals, cmap="viridis",
                              vmin=lo, vmax=hi, alpha=0.7, linewidths=0)

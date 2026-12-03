@@ -52,6 +52,11 @@ def zoom_legacy_image(leg_im: torch.Tensor, factor = 0.64) -> torch.Tensor:
 
     Returns:
         torch.Tensor with same shape as input, zoomed to match HSC FoV
+    
+    Note: ``round(0.64 * 48) = 31`` pixels are cut from a 48 px stamp, so the crop starts at
+    pixel 8 and is centred on pixel 23 rather than 23.5. The zoomed view is therefore shifted by
+    half an input pixel relative to the HSC stamp. The published models were trained with this
+    behaviour, so it is kept; for new data pick crop sizes with an even margin.
     """
     # Handle both 3D (C, H, W) and 4D (N, C, H, W) inputs
     is_3d = len(leg_im.shape) == 3
