@@ -23,8 +23,11 @@ model:
   channel_mult: [1, 2, 2, 2]   # four UNet levels: 32 -> 16 -> 8 -> 4
   layers_per_block: 1
   cross_attention_dim: 16
-  lr: 3.0e-4
+  lr: 1.0e-4                   # 3e-4 diverges on this model (tested); 1e-4 is the paper value
   lr_schedule: cosine
+  # 32 px stamps give one encoder token; with timm's default zero-initialised residual branches
+  # that token starts out seeing only a 6x6 corner of the stamp, so start with them active.
+  encoder_zero_init_last: false
   num_sample_images: 4
   num_mse_images: 16
   num_integration_steps: 20

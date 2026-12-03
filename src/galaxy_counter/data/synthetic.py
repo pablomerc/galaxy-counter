@@ -83,10 +83,10 @@ def _sky_layout(n_rows: int, n_fields: int, rng: np.random.Generator):
 
 def _physics(n_rows: int, rng: np.random.Generator):
     return {
-        "true_size": rng.uniform(1.0, 3.5, n_rows),          # Gaussian sigma, in instrument-A pixels
+        "true_size": rng.uniform(1.5, 3.5, n_rows),          # Gaussian sigma, in instrument-A pixels
         "true_axis_ratio": rng.uniform(0.35, 1.0, n_rows),
         "true_theta": rng.uniform(0.0, np.pi, n_rows),
-        "true_log_flux": rng.uniform(1.0, 2.0, n_rows),       # log10 total flux (arbitrary units)
+        "true_log_flux": rng.uniform(1.5, 2.0, n_rows),       # log10 total flux (arbitrary units)
         "true_colour": rng.uniform(-0.4, 0.4, n_rows),        # SED slope across channels
     }
 
@@ -107,9 +107,16 @@ def write_generic_h5(
     n_channels: int = 3,
     max_neighbors: int = 10,
     survey_names: tuple[str, str] = ("survey_a", "survey_b"),
+    asinh_softening: float | None = 0.1,
     seed: int = 0,
 ) -> Path:
     """Write a toy survey in the generic layout (see ``galaxy_counter.data.generic``).
+
+    Images are stored *preprocessed*, like real data should be: with
+    ``asinh_softening=s`` each pixel becomes ``s * arcsinh(x / s)``, which keeps faint
+    structure and noise linear and compresses bright cores (the real pipeline does the
+    same with ``RangeCompress``). Without it, bright compact galaxies reach tens of
+    standard deviations and training is unstable. ``None`` stores linear fluxes.
 
     Rows ``[0, n_pairs)`` have both views; then ``n_only_a`` rows seen only by A and
     ``n_only_b`` rows seen only by B (they serve as neighbours). Instrument B has a
@@ -126,10 +133,12 @@ def write_generic_h5(
     field, ra, dec = _sky_layout(n, n_fields, rng)
     phys = _physics(n, rng)
     cond = {
-        "psf_a": rng.uniform(0.6, 1.8, n_fields),
-        "psf_b": rng.uniform(1.0, 2.6, n_fields),
-        "noise_a": rng.uniform(0.02, 0.15, n_fields),
-        "noise_b": rng.uniform(0.05, 0.30, n_fields),
+        # Signal-dominated on purpose: if pixel noise dominates the target variance, the
+        # flow-matching loss barely rewards using the physics encoder.
+        "psf_a": rng.uniform(0.5, 2.0, n_fields),
+        "psf_b": rng.uniform(1.0, 3.0, n_fields),
+        "noise_a": rng.uniform(0.005, 0.03, n_fields),
+        "noise_b": rng.uniform(0.01, 0.06, n_fields),
     }
     pixel_ratio_b = 1.0 / 1.3  # a size of s A-pixels is s * pixel_ratio_b B-pixels
 
@@ -145,6 +154,10 @@ def write_generic_h5(
             images_b[i] = render_galaxy(image_size, phys["true_size"][i] * pixel_ratio_b, *args,
                                         cond["psf_b"][field[i]], cond["noise_b"][field[i]], rng)
 
+    if asinh_softening is not None:
+        images_a = (asinh_softening * np.arcsinh(images_a / asinh_softening)).astype(np.float32)
+        images_b = (asinh_softening * np.arcsinh(images_b / asinh_softening)).astype(np.float32)
+
     nb_a, _ = sky_neighbors(ra, dec, max_neighbors, radius_deg=0.05, candidate_mask=has_a)
     nb_b, _ = sky_neighbors(ra, dec, max_neighbors, radius_deg=0.05, candidate_mask=has_b)
 
@@ -153,6 +166,7 @@ def write_generic_h5(
     with h5py.File(path, "w") as f:
         f.attrs["survey_names"] = list(survey_names)
         f.attrs["description"] = "galaxy-counter toy survey (galaxy_counter.data.synthetic.write_generic_h5)"
+        f.attrs["asinh_softening"] = -1.0 if asinh_softening is None else float(asinh_softening)
         f.create_dataset("images_a", data=images_a)
         f.create_dataset("images_b", data=images_b)
         f.create_dataset("has_a", data=has_a)
