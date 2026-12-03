@@ -147,11 +147,13 @@ gradients, 4 channels):
 
 The switch is the constructor argument `encoder_zero_init_last`, which is also a
 training-config key (`model.encoder_zero_init_last`). The default, `True`, is the paper
-behaviour; `False` starts training with all residual branches active:
+behaviour; `False` starts training with all residual branches active.
+`configs/train_paper.yaml` keeps the default; `configs/train_toy.yaml` sets `false`, because its
+32 px stamps give a single token. To train the toy model with the paper behaviour instead:
 
 ```bash
 python -m galaxy_counter.training.train --config configs/train_toy.yaml \
-    --set model.encoder_zero_init_last=false --set run.name=toy-active-init
+    --set model.encoder_zero_init_last=true --set run.name=toy-zero-init
 ```
 
 Checkpoints that do not store the argument (the paper checkpoints) load with `True`. The
@@ -289,8 +291,9 @@ instruments, each cloud mixes both instruments. The aim is a physics embedding w
 distribution does not depend on the instrument. Gradients flow into `encoder_1` through
 both clouds. The total loss is
 `lambda_generative * flow_matching + lambda_geometric * sinkhorn`. The paper model used
-`lambda_geometric = 0`, which is also the constructor and training-config default. A value above 0 needs `geomloss` (`pip install -e ".[geometric]"`), also when you only
-load such a checkpoint; `load_checkpoint(path, lambda_geometric=0.0)` loads it without
+`lambda_geometric = 0`, which is also the constructor and training-config default. A value
+above 0 needs `geomloss` (`pip install -e ".[geometric]"`), also when you only load such a
+checkpoint; `load_checkpoint(path, lambda_geometric=0.0)` loads it without
 geomloss (the loss has no weights).
 
 ## Sampling
@@ -301,7 +304,11 @@ noise at `t = 0` to an image at `t = 1`: `x <- x + v_theta(x, i/N, cond) / N` fo
 `i = 0 .. N-1`. `N` is `num_steps`, or `num_integration_steps` when not given; there is
 no other solver. The start is `x_noise` if given (shape
 `(B, in_channels, image_size, image_size)`, else a `ValueError`), fresh noise otherwise.
-Pass the same `x_noise` to compare samples under different conditioning:
+The conditioning sequence does not change during integration, so `sample` builds it once
+with `encode_conditioning(samegal, sameins, masks)` and then calls
+`velocity(x_t, t, cond_embedding)` at every step (`forward` is these two calls in a row; in
+eval mode the result is identical). Pass the same `x_noise` to compare samples under
+different conditioning:
 
 ```python
 import torch

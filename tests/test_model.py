@@ -98,3 +98,16 @@ def test_load_checkpoint_accepts_research_checkpoints(tiny_model_kwargs, tmp_pat
     torch.save({"hyper_parameters": hp, "state_dict": m.state_dict()}, path)
     with pytest.raises(ValueError, match="pooled_conditioning"):
         load_checkpoint(path)
+
+
+def test_sample_reuses_the_conditioning(tiny_model_kwargs):
+    """sample() encodes the conditioning once; in eval mode it equals Euler steps through forward()."""
+    m = _model(tiny_model_kwargs).eval()
+    _, sg, si, masks, _ = _batch()
+    noise = torch.randn(3, 3, 32, 32, generator=torch.Generator().manual_seed(0))
+    with torch.no_grad():
+        fast = m.sample(sg, si, masks, num_steps=4, x_noise=noise)
+        x = noise.clone()
+        for i in range(4):
+            x = x + m(x, torch.full((3,), i / 4), sg, si, masks) / 4
+    assert torch.allclose(fast, x, atol=1e-5)

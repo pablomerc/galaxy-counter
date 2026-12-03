@@ -245,8 +245,19 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
             cond_image_sameins: Set of conditioning images (B, k, C, H, W)
             masks: Valid neighbor mask (B, k), 1 = real, 0 = padding
         """
-        timesteps = t * 1000
+        cond_embedding = self.encode_conditioning(cond_image_samegal, cond_image_sameins, masks)
+        return self.velocity(x_t, t, cond_embedding)
 
+    def encode_conditioning(
+        self,
+        cond_image_samegal: torch.Tensor,
+        cond_image_sameins: torch.Tensor,
+        masks: torch.Tensor,
+    ) -> torch.Tensor:
+        """The cross-attention sequence: physics tokens, then the (masked) instrument tokens.
+
+        Returns (B, (1 + k) * seq_len, cross_attention_dim).
+        """
         cond_gal_embedding = self.encoder_1(cond_image_samegal)  # (B, seq_len, embed_dim)
 
         B, k, C, H, W = cond_image_sameins.shape
@@ -264,10 +275,13 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
 
         cond_embedding = torch.cat([cond_gal_embedding, cond_ins_embedding], dim=1)
         # (B, (1+k)*seq_len, embed_dim)
+        return cond_embedding
 
+    def velocity(self, x_t: torch.Tensor, t: torch.Tensor, cond_embedding: torch.Tensor) -> torch.Tensor:
+        """UNet velocity for a precomputed conditioning sequence (see ``encode_conditioning``)."""
         return self.velocity_model(
             x_t,
-            timesteps,
+            t * 1000,
             encoder_hidden_states=cond_embedding,
         ).sample
 
@@ -558,11 +572,13 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
                 )
 
         dt = 1.0 / num_steps
+        # The conditioning does not change during integration: encode it once.
+        # (In eval mode this is identical to calling forward() at every step.)
+        cond_embedding = self.encode_conditioning(cond_image_samegal, cond_image_sameins, masks)
 
         for i in range(num_steps):
             t = torch.full((num_samples,), i * dt, device=device)
-            velocity = self(x, t, cond_image_samegal, cond_image_sameins, masks)
-            x = x + velocity * dt
+            x = x + self.velocity(x, t, cond_embedding) * dt
 
         return x
 
