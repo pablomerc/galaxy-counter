@@ -75,6 +75,46 @@ def compute_norm_stats(
     return out
 
 
+def save_generic_h5(
+    path,
+    images_a: np.ndarray,
+    images_b: np.ndarray,
+    neighbor_idx_a: np.ndarray,
+    neighbor_idx_b: np.ndarray,
+    has_a: Optional[np.ndarray] = None,
+    has_b: Optional[np.ndarray] = None,
+    survey_names: Sequence[str] = ("a", "b"),
+    labels: Optional[dict[str, np.ndarray]] = None,
+):
+    """Write arrays in the generic layout (one row per object) and return the path.
+
+    ``images_a`` / ``images_b`` are (N, C, H, W) preprocessed images (zeros where an
+    instrument did not observe the object, with ``has_a`` / ``has_b`` False there);
+    ``neighbor_idx_*`` are (N, K) row indices with -1 padding (see
+    :mod:`galaxy_counter.data.neighbor_index`); ``labels`` are (N,) catalogue columns.
+    Run :func:`check_generic_h5` on the result.
+    """
+    from pathlib import Path
+
+    n = len(images_a)
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with h5py.File(path, "w") as f:
+        f.attrs["survey_names"] = [str(x) for x in survey_names]
+        f.create_dataset("images_a", data=np.asarray(images_a, dtype=np.float32))
+        f.create_dataset("images_b", data=np.asarray(images_b, dtype=np.float32))
+        f.create_dataset("neighbor_idx_a", data=np.asarray(neighbor_idx_a, dtype=np.int64))
+        f.create_dataset("neighbor_idx_b", data=np.asarray(neighbor_idx_b, dtype=np.int64))
+        f.create_dataset("has_a", data=np.ones(n, bool) if has_a is None else np.asarray(has_a, bool))
+        f.create_dataset("has_b", data=np.ones(n, bool) if has_b is None else np.asarray(has_b, bool))
+        for key, values in (labels or {}).items():
+            values = np.asarray(values)
+            if values.shape != (n,):
+                raise ValueError(f"label {key!r} must have shape ({n},), got {values.shape}")
+            f.create_dataset(key, data=values)
+    return path
+
+
 class GenericNeighborsDataset(Dataset):
     """Training triplets (target, same object other instrument, same-instrument neighbours).
 

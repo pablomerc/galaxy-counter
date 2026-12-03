@@ -246,8 +246,7 @@ Measured effect of the switch:
   `cosine` and `linear` anneal over `max_steps`, per step; `constant` has no scheduler.
 - **YAML floats.** Write `1.0e-4`, not `1e-4`: PyYAML reads `1e-4` as a string (also in `--set`).
 - **Constructor defaults are not the paper model.** `ConditionalFlowMatchingModule()` defaults
-  to `image_size=64`, `cross_attention_dim=256`, `lambda_geometric=0.3` (needs geomloss),
-  `num_integration_steps=500`. The paper values are in `configs/train_paper.yaml`.
+  to `image_size=64`, `cross_attention_dim=256` and `num_integration_steps=500`. The paper values are in `configs/train_paper.yaml`.
 - **Generic `norm: auto`** is measured at start-up, printed as `[data] measured normalization`
   and written into the run's `config.yaml` as `{name: [mean, std]}`. Reuse those numbers if you
   evaluate on another file.

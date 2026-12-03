@@ -272,8 +272,7 @@ instruments, each cloud mixes both instruments. The aim is a physics embedding w
 distribution does not depend on the instrument. Gradients flow into `encoder_1` through
 both clouds. The total loss is
 `lambda_generative * flow_matching + lambda_geometric * sinkhorn`. The paper model used
-`lambda_geometric = 0`; the constructor default is 0.3 and the training-config default
-0.0. A value above 0 needs `geomloss` (`pip install -e ".[geometric]"`), also when you only
+`lambda_geometric = 0`, which is also the constructor and training-config default. A value above 0 needs `geomloss` (`pip install -e ".[geometric]"`), also when you only
 load such a checkpoint; `load_checkpoint(path, lambda_geometric=0.0)` loads it without
 geomloss (the loss has no weights).
 
@@ -373,7 +372,7 @@ All arguments of `ConditionalFlowMatchingModule.__init__`. "Train CLI" is the de
 | `num_mse_images` | 64 | 32 | Examples cached for `val/mse` (capped by the batch size). |
 | `num_integration_steps` | 500 | 250 | Default Euler steps in `sample`, used by validation. |
 | `lambda_generative` | 1.0 | 1.0 | Weight of the flow-matching loss; 0 skips it. |
-| `lambda_geometric` | 0.3 | 0.0 | Weight of the Sinkhorn loss; above 0 needs `geomloss`. |
+| `lambda_geometric` | 0.0 | 0.0 | Weight of the Sinkhorn loss; above 0 needs `geomloss`. |
 | `num_umap_batches` | 8 | 8 | Validation batches collected for the UMAP grid; 0 disables it. |
 | `mask_center` | `False` | `False` | Compute the loss on the central `min(48, W)` square only. |
 | `survey_names` | `("hsc", "legacy")` | `null` (the dataset's names) | The two instrument names, matched against `metadata["anchor_survey"]`. Used for metric names and plot labels only. Must be a pair. |

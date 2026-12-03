@@ -196,7 +196,6 @@ or bool dataset except `has_a`/`has_b` becomes a probe label; store categories a
 codes (string columns are ignored).
 
 ```python
-import h5py
 import numpy as np
 from galaxy_counter.data.neighbor_index import sky_neighbors
 
@@ -214,17 +213,15 @@ def clean(x, has):
     x[~has] = 0
     return x
 
-with h5py.File("my_pairs.h5", "w") as f:
-    f.attrs["survey_names"] = ["inst_a", "inst_b"]   # two different names
-    f.create_dataset("images_a", data=clean(images_a, has_a))
-    f.create_dataset("images_b", data=clean(images_b, has_b))
-    f.create_dataset("has_a", data=has_a)
-    f.create_dataset("has_b", data=has_b)
-    f.create_dataset("neighbor_idx_a", data=nb_a)
-    f.create_dataset("neighbor_idx_b", data=nb_b)
-    for name, values in labels.items():
-        f.create_dataset(name, data=np.asarray(values))
+from galaxy_counter.data.generic import save_generic_h5
+
+save_generic_h5("my_pairs.h5", clean(images_a, has_a), clean(images_b, has_b), nb_a, nb_b,
+                has_a=has_a, has_b=has_b, survey_names=("inst_a", "inst_b"), labels=labels)
 ```
+
+`save_generic_h5` writes exactly the datasets above with plain `h5py`; write the file
+yourself if you prefer (`images_a`, `images_b`, `has_a`, `has_b`, `neighbor_idx_a`,
+`neighbor_idx_b`, the `survey_names` attribute and one `(N,)` dataset per label).
 
 The survey names become metric names (`val/mse_<name>`), plot labels and embedding keys
 (`physics_<name>`). For data that does not fit in memory, create the image datasets with

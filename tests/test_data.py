@@ -77,3 +77,21 @@ def test_checker_accepts_toy_and_flags_problems(generic_h5, tmp_path):
         f["neighbor_idx_a"][...] = nb
     errors = [m for lvl, m in check_generic_h5(str(bad)) if lvl == "error"]
     assert any("themselves" in m for m in errors)
+
+
+def test_save_generic_h5_round_trip(tmp_path):
+    from galaxy_counter.data.generic import check_generic_h5, save_generic_h5
+    from galaxy_counter.data.neighbor_index import group_neighbors
+
+    rng = np.random.default_rng(0)
+    n = 30
+    imgs_a = rng.normal(size=(n, 2, 32, 32)).astype(np.float32)
+    imgs_b = rng.normal(size=(n, 2, 32, 32)).astype(np.float32)
+    group = np.repeat(np.arange(3), 10)
+    path = save_generic_h5(tmp_path / "mine.h5", imgs_a, imgs_b, group_neighbors(group, k=4, seed=1),
+                           group_neighbors(group, k=4, seed=2), survey_names=("left", "right"),
+                           labels={"group": group, "z": rng.uniform(size=n)})
+    assert not [m for lvl, m in check_generic_h5(str(path)) if lvl == "error"]
+    ds = GenericNeighborsDataset(str(path), max_neighbors=3)
+    assert ds.survey_names == ("left", "right") and len(ds) == n and ds[1][2].shape == (3, 2, 32, 32)
+    assert set(ds.label_keys) == {"group", "z"}

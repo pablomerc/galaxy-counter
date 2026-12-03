@@ -149,8 +149,7 @@ last) and `val_neighbors.vds` (the last shard); the VDS stores absolute shard pa
   channels `model_channels * channel_mult`). Methods: `forward`, `compute_loss`, `training_step`,
   `validation_step`, `sample` (Euler integration from Gaussian noise), `compute_mse`,
   `on_validation_epoch_end` (sample grids, `val/mse*`, UMAP), `plot_latent_space`,
-  `configure_optimizers`. Constructor defaults: `lr_schedule="cosine"`, `lambda_geometric=0.3`
-  (the training CLI's `DEFAULTS` and `train_paper.yaml` set 0.0), `encoder_zero_init_last=True`, `survey_names=("hsc", "legacy")`.
+  `configure_optimizers`. Constructor defaults: `lr_schedule="cosine"`, `lambda_geometric=0.0`, `encoder_zero_init_last=True`, `survey_names=("hsc", "legacy")`.
   `concat_conditioning=True` raises.
 - `load_checkpoint(path, map_location="cpu", strict=True, **overrides)`: loads in eval mode,
   including the paper checkpoints trained with the research code (extra hyperparameters are

@@ -127,7 +127,7 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
         num_mse_images: int = 64, # number of examples cached for MSE tracking
         num_integration_steps: int = 500,
         lambda_generative: float = 1.0, # weight for generative loss
-        lambda_geometric: float = 0.3, # weight for geometric loss
+        lambda_geometric: float = 0.0, # weight of the optional Sinkhorn loss (0 in the paper; > 0 needs geomloss)
         num_umap_batches: int = 8, # number of validation batches to collect for UMAP visualization (0 disables it)
         mask_center: bool = False, # if true -> compute the loss on the central 48x48 only
         # Names of the two instruments. Batches carry metadata["anchor_survey"] in this set;
