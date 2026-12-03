@@ -11,7 +11,6 @@ Run:
   python -m galaxy_counter.downstream.prepare_embeddings --checkpoint PATH --suffix zdim16_nogeom_neighbors
 """
 from galaxy_counter import paths
-import importlib
 from pathlib import Path
 
 _default_out = Path(paths.get("output_dir")) / "downstream"
@@ -112,27 +111,23 @@ def _load_model(checkpoint_path, module_filename="flow_matching.py"):
     return model
 
 
-def _load_untrained_model(module_filename="double_train_fm_neighbors.py"):
-    """Untrained model with same architecture (for neighbors-style; override if old dataloader)."""
-    module_stem = Path(module_filename).stem
-    mod = importlib.import_module(f"galaxy_counter.models.{module_stem}")
-    model = mod.ConditionalFlowMatchingModule(
-        in_channels=4,
-        cond_channels=4,
-        image_size=IMAGE_SIZE,
-        model_channels=128,
-        channel_mult=(1, 2, 4, 4),
-        cross_attention_dim=16,
-        pretrained_encoder=False,
-        concat_conditioning=False,
-        lr=1e-4,
-        num_sample_images=10,
-        num_mse_images=32,
-        num_integration_steps=250,
-        lambda_generative=1.0,
-        lambda_geometric=0.3,
-        mask_center=False,
-    )
+def _load_untrained_model(module_filename="flow_matching.py", hparams=None, seed=0):
+    """Untrained twin of a checkpoint: same architecture, random weights from a fixed seed.
+
+    ``hparams`` are the trained model's hyperparameters (``dict(model.hparams)``); without
+    them the paper architecture is used. ``lambda_geometric`` is set to 0 because the
+    loss is never used here (and it would need geomloss).
+    """
+    from galaxy_counter.models.flow_matching import ConditionalFlowMatchingModule
+
+    if hparams is None:
+        hparams = dict(
+            in_channels=4, cond_channels=4, image_size=IMAGE_SIZE, model_channels=128,
+            channel_mult=(1, 2, 4, 4), cross_attention_dim=16, num_integration_steps=250,
+        )
+    hparams = dict(hparams, lambda_geometric=0.0)
+    torch.manual_seed(seed)
+    model = ConditionalFlowMatchingModule(**hparams)
     model.eval()
     torch.set_grad_enabled(False)
     return model
@@ -218,12 +213,13 @@ def prepare_mmu(checkpoint_path, module_filename, output_dir, device, batch_size
     labels_n = {col: metadata_dict[col] for col in label_columns}
 
     model = _load_model(checkpoint_path, module_filename).to(device)
+    trained_hparams = dict(model.hparams)
     print("  MMU: generating real embeddings...")
     real = dict(zip(EMBEDDING_NAMES, generate_embeddings_hsc_legacy(model, dataset, device, batch_size)))
     del model
     torch.cuda.empty_cache() if device.type == "cuda" else None
 
-    model_untrained = _load_untrained_model(module_filename).to(device)
+    model_untrained = _load_untrained_model(module_filename, hparams=trained_hparams, seed=seed).to(device)
     print("  MMU: generating untrained embeddings...")
     untrained = dict(zip(EMBEDDING_NAMES, generate_embeddings_hsc_legacy(model_untrained, dataset, device, batch_size)))
     del model_untrained
@@ -337,6 +333,7 @@ def prepare_legacy_provabgs(checkpoint_path, module_filename, output_dir, device
     label_columns = list(labels_all.columns)
 
     model = _load_model(checkpoint_path, module_filename).to(device)
+    trained_hparams = dict(model.hparams)
     print("  Legacy ProvaBGS: generating real embeddings (train)...")
     e_tr = generate_embeddings_hsc_legacy(model, train_ds, device, batch_size)
     print("  Legacy ProvaBGS: generating real embeddings (eval)...")
@@ -345,7 +342,7 @@ def prepare_legacy_provabgs(checkpoint_path, module_filename, output_dir, device
     del model
     torch.cuda.empty_cache() if device.type == "cuda" else None
 
-    model_untrained = _load_untrained_model(module_filename).to(device)
+    model_untrained = _load_untrained_model(module_filename, hparams=trained_hparams, seed=seed).to(device)
     print("  Legacy ProvaBGS: generating untrained embeddings (train)...")
     e_tr = generate_embeddings_hsc_legacy(model_untrained, train_ds, device, batch_size)
     print("  Legacy ProvaBGS: generating untrained embeddings (eval)...")
@@ -427,6 +424,7 @@ def prepare_neighbors(checkpoint_path, module_filename, output_dir, device, batc
     dataset = Subset(full_dataset, range(n_use))
 
     model = _load_model(checkpoint_path, module_filename).to(device)
+    trained_hparams = dict(model.hparams)
     print("  Neighbors: generating real embeddings...")
     (e_arrays, metadata_collected) = generate_embeddings_neighbors(
         model, dataset, device, batch_size, shuffle=SHUFFLE_NEIGHBORS, seed=NEIGHBORS_SEED
@@ -436,7 +434,7 @@ def prepare_neighbors(checkpoint_path, module_filename, output_dir, device, batc
     del model
     torch.cuda.empty_cache() if device.type == "cuda" else None
 
-    model_untrained = _load_untrained_model(module_filename).to(device)
+    model_untrained = _load_untrained_model(module_filename, hparams=trained_hparams, seed=seed).to(device)
     print("  Neighbors: generating untrained embeddings...")
     (e_arrays, _) = generate_embeddings_neighbors(
         model_untrained, dataset, device, batch_size, shuffle=SHUFFLE_NEIGHBORS, seed=NEIGHBORS_SEED

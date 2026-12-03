@@ -49,3 +49,27 @@ def test_latent_umap_figure(generic_h5, tiny_model_kwargs, tmp_path):
     fig = plot_latent_umaps(umaps, n_pairs=3, color_by=np.arange(12.0), color_label="index")
     fig.savefig(tmp_path / "umap.png")
     assert (tmp_path / "umap.png").stat().st_size > 0
+
+
+def test_probe_variants_read_their_own_embeddings(tmp_path):
+    """The 'random' probe variant must use the *_random arrays (it used to re-use *_untrained)."""
+    from galaxy_counter.downstream import prepare_embeddings as pa
+    from galaxy_counter.downstream.train_probes import load_h5_variants
+
+    rng = np.random.default_rng(0)
+    mk = lambda v: {k: np.full((10, 4), v, np.float32) for k in pa.EMBEDDING_NAMES}  # noqa: E731
+    labels = {"y": rng.normal(size=10).astype(np.float32)}
+    path = tmp_path / "downstream_neighbors_x.h5"
+    pa.save_downstream_h5_all_variants(path, mk(1.0), mk(2.0), mk(3.0), labels, ["y"])
+    out = load_h5_variants(path, "hsc_encoder1", "hsc_encoder2")
+    assert [float(out[v][0][0, 0]) for v in ("real", "untrained", "random")] == [1.0, 2.0, 3.0]
+
+
+def test_untrained_twin_is_seeded_and_matches_architecture(tiny_model_kwargs):
+    from galaxy_counter.downstream.prepare_embeddings import _load_untrained_model
+
+    hp = dict(in_channels=3, cond_channels=3, image_size=32, **dict(tiny_model_kwargs, lambda_geometric=0.3))
+    a = _load_untrained_model(hparams=hp, seed=7)
+    b = _load_untrained_model(hparams=hp, seed=7)
+    assert a.image_size == 32 and a.lambda_geometric == 0.0  # no geomloss needed
+    assert all(torch.equal(x, y) for x, y in zip(a.state_dict().values(), b.state_dict().values()))

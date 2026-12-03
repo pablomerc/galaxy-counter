@@ -13,7 +13,9 @@ Trains 5 separate model groups:
 
 For each task we train on real embeddings with BOTH encoder1 (physics) and encoder2 (instrument), plus
 untrained. Also computes mean baseline (predicting training mean). Saves one CSV with columns: task, target,
-r2_physics, r2_instrument, r2_untrained, r2_mean, mae_physics, mae_instrument, mae_untrained, mae_mean.
+r2_physics, r2_instrument, r2_untrained, r2_random, r2_mean, mae_physics, mae_instrument, mae_untrained,
+mae_random, mae_mean (the random-embedding columns were added in Dec 2026; before that the
+'random' pass silently re-used the untrained embeddings and was not written out).
 
 Run:
   python -m galaxy_counter.downstream.train_probes --suffix zdim16_nogeom_neighbors --output-dir outputs/downstream
@@ -122,7 +124,7 @@ def load_h5_variants(path, key1, key2, add_neighbors_derived=False, verbose=Fals
 
         out = {}
         for variant in EMBEDDING_VARIANTS:
-            suf = "" if variant == "real" else "_untrained"
+            suf = {"real": "", "untrained": "_untrained", "random": "_random"}[variant]
             k1, k2 = key1 + suf, key2 + suf
             if k1 not in f or k2 not in f:
                 raise ValueError(f"Missing {k1} or {k2} in {path}")
@@ -326,8 +328,8 @@ def save_results_csv(all_results, output_path):
     output_path.parent.mkdir(parents=True, exist_ok=True)
     fieldnames = [
         "task", "target",
-        "r2_physics", "r2_instrument", "r2_untrained", "r2_mean",
-        "mae_physics", "mae_instrument", "mae_untrained", "mae_mean",
+        "r2_physics", "r2_instrument", "r2_untrained", "r2_random", "r2_mean",
+        "mae_physics", "mae_instrument", "mae_untrained", "mae_random", "mae_mean",
     ]
     with open(output_path, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
@@ -345,7 +347,7 @@ def save_results_csv(all_results, output_path):
                         row[mae_col] = r["mae"] if not np.isnan(r["mae"]) else ""
                     else:
                         row[r2_col] = row[mae_col] = ""
-                for v in ("untrained", "mean"):
+                for v in ("untrained", "random", "mean"):
                     r = next((x for x in results_per_variant.get(v, []) if x["target"] == t), None)
                     if r is not None:
                         row[f"r2_{v}"] = r["r2"] if not np.isnan(r["r2"]) else ""
