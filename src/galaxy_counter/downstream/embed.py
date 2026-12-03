@@ -15,7 +15,7 @@ over tokens to ``D`` features ("mean").
 
 from __future__ import annotations
 
-from typing import Iterable, Optional
+from typing import Iterable, Optional, Sequence
 
 import numpy as np
 import torch
@@ -71,23 +71,35 @@ def encode(
 
 
 @torch.no_grad()
-def embed_generic_dataset(model, dataset, pooling: str = "flat", batch_size: int = 256, max_items: Optional[int] = None):
-    """Embeddings of both views of every anchor of a ``GenericNeighborsDataset``.
+def embed_generic_dataset(
+    model,
+    dataset,
+    pooling: str = "flat",
+    batch_size: int = 256,
+    max_items: Optional[int] = None,
+    indices: Optional[Sequence[int]] = None,
+):
+    """Embeddings of both views of the anchors of a ``GenericNeighborsDataset``.
 
-    Returns a dict with keys ``physics_<name>`` and ``instrument_<name>`` for both
-    survey names (arrays of shape (N, F)), plus ``rows`` (file rows, for labels).
+    By default every anchor, in dataset order; ``max_items`` keeps the first N and
+    ``indices`` selects specific anchor positions. Returns a dict with keys
+    ``physics_<name>`` and ``instrument_<name>`` for both survey names (arrays of
+    shape (N, F)), plus ``rows`` (file rows, for labels).
     """
     from galaxy_counter.data.generic import GenericPairsDataset
 
     pairs = GenericPairsDataset(dataset)
-    n = len(pairs) if max_items is None else min(max_items, len(pairs))
+    if indices is None:
+        n = len(pairs) if max_items is None else min(max_items, len(pairs))
+        indices = np.arange(n)
+    indices = np.asarray(indices, dtype=np.int64)
     name_a, name_b = dataset.survey_names
-    views_a = torch.stack([pairs[i][0] for i in range(n)])
-    views_b = torch.stack([pairs[i][1] for i in range(n)])
+    views_a = torch.stack([pairs[int(i)][0] for i in indices])
+    views_b = torch.stack([pairs[int(i)][1] for i in indices])
     pa, ia = encode(model, views_a, pooling, batch_size)
     pb, ib = encode(model, views_b, pooling, batch_size)
     return {
         f"physics_{name_a}": pa, f"instrument_{name_a}": ia,
         f"physics_{name_b}": pb, f"instrument_{name_b}": ib,
-        "rows": dataset.anchor_rows[:n],
+        "rows": dataset.anchor_rows[indices],
     }
