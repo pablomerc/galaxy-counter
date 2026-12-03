@@ -79,7 +79,7 @@ DEFAULTS: dict = {
         "cross_attention_dim": 16,
         "pretrained_encoder": False,
         "lr": 1.0e-4,
-        "lr_schedule": "paper",
+        "lr_schedule": "cosine",     # "paper" reproduces the published runs exactly (see docs/training.md)
         "num_sample_images": 10,
         "num_mse_images": 32,
         "num_integration_steps": 250,

@@ -126,12 +126,12 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
         # Names of the two instruments. Batches carry metadata["anchor_survey"] in this set;
         # it only drives per-survey metric names and plot labels, never the maths.
         survey_names: tuple = ("hsc", "legacy"),
-        # LR schedule. "paper" (default) reproduces the published runs exactly, including a
-        # quirk: CosineAnnealingLR(T_max=trainer.max_epochs) with step-based training
-        # (max_epochs == -1) makes the LR alternate between `lr` and 0 at every epoch
-        # boundary, so about half the optimizer steps apply no update.
-        # "cosine" / "linear" anneal to 0 over trainer.max_steps; "constant" keeps `lr`.
-        lr_schedule: str = "paper",
+        # LR schedule. "cosine" (default) anneals from `lr` to 0 over the whole run, per step.
+        # "linear" decays linearly; "constant" keeps `lr`. "paper" reproduces the published
+        # runs exactly, including a quirk: CosineAnnealingLR(T_max=trainer.max_epochs) with
+        # step-based training (max_epochs == -1) makes the LR alternate between `lr` and 0
+        # at every epoch boundary, so about half the optimizer steps apply no update.
+        lr_schedule: str = "cosine",
         figures_dir: Optional[str] = None, # where validation UMAP / sample grids are saved (default ./figures)
     ):
         super().__init__()
@@ -833,17 +833,19 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
     def configure_optimizers(self):
         """AdamW plus the schedule chosen by ``lr_schedule``.
 
-        - ``"paper"`` (default): ``CosineAnnealingLR(T_max=trainer.max_epochs)``, exactly as
-          in the published runs. With step-based training ``max_epochs`` is -1, so the LR
-          does not anneal: it alternates between ``lr`` and 0 at every epoch boundary and
-          about half of all optimizer steps apply no update. The alternation period is the
-          epoch length, so it depends on the dataset size.
+        - ``"cosine"`` (default): cosine decay from ``lr`` to 0 over the whole run, stepped
+          every optimizer step (the run length is ``trainer.estimated_stepping_batches``,
+          i.e. ``max_steps``, or ``max_epochs`` x batches per epoch).
+        - ``"linear"``: linear decay from ``lr`` to 0 over the same number of steps.
         - ``"constant"``: no scheduler.
-        - ``"cosine"``: cosine decay from ``lr`` to 0 over ``trainer.max_steps``, per step.
-        - ``"linear"``: linear decay from ``lr`` to 0 over ``trainer.max_steps``, per step.
+        - ``"paper"``: ``CosineAnnealingLR(T_max=trainer.max_epochs)``, exactly as in the
+          published runs. With step-based training ``max_epochs`` is -1, so the LR does not
+          anneal: it alternates between ``lr`` and 0 at every epoch boundary and about half
+          of all optimizer steps apply no update. The alternation period is the epoch length,
+          so it depends on the dataset size. Use it only to reproduce the published runs.
         """
         optimizer = AdamW(self.parameters(), lr=self.lr)
-        schedule = getattr(self, "lr_schedule", "paper") or "paper"
+        schedule = getattr(self, "lr_schedule", "cosine") or "cosine"
 
         if schedule == "paper":
             scheduler = CosineAnnealingLR(optimizer, T_max=self.trainer.max_epochs)
@@ -851,12 +853,13 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
         if schedule == "constant":
             return optimizer
 
-        max_steps = int(getattr(self.trainer, "max_steps", -1) or -1)
-        if max_steps <= 0:
+        total = self.trainer.estimated_stepping_batches
+        if not total or total == float("inf"):
             raise ValueError(
-                f"lr_schedule={schedule!r} anneals over trainer.max_steps, but max_steps={max_steps}. "
-                "Train with max_steps, or use lr_schedule='constant'."
+                f"lr_schedule={schedule!r} anneals over the run length, but the trainer has no finite "
+                "max_steps or max_epochs. Set one of them, or use lr_schedule='constant'."
             )
+        max_steps = int(total)
         if schedule == "cosine":
             scheduler = CosineAnnealingLR(optimizer, T_max=max_steps)
         else:  # linear

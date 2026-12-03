@@ -1,4 +1,5 @@
-# The HSC x Legacy configuration of the paper model (48x48, 4 bands, zdim 16, no geometric loss).
+# The HSC x Legacy configuration of the paper model (48x48, 4 bands, zdim 16, no geometric loss),
+# with the cosine LR schedule (the published runs used `paper`, see below).
 #
 #   python -m galaxy_counter.training.train --config configs/train_paper.yaml
 #
@@ -21,7 +22,9 @@ model:
   channel_mult: [1, 2, 4, 4]
   cross_attention_dim: 16
   lr: 1.0e-4
-  lr_schedule: paper      # reproduces the published runs; use cosine for new runs (see docs/training.md)
+  # The published checkpoints used `lr_schedule: paper` (the LR alternates between lr and 0
+  # every epoch; see docs/training.md). Set it back to `paper` to reproduce them exactly.
+  lr_schedule: cosine
   num_sample_images: 10
   num_mse_images: 32
   num_integration_steps: 250
