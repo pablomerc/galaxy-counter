@@ -6,10 +6,10 @@ system, data modes, multi-GPU runs, checkpoints, logging, SLURM. The model is de
 [architecture.md](architecture.md), file formats in [data_format.md](data_format.md).
 Install the package first ([README](../README.md#install)) and run all commands from the
 repository root: the configs use relative paths. [Notebook 01](../notebooks/01_quickstart.ipynb)
-trains on the toy survey on a CPU and looks at the results.
+trains on the toy survey (on a GPU, or a shorter smoke test on a CPU) and looks at the results.
 
 ```bash
-# toy survey on a CPU: make the data, then train 300 steps (about 6 minutes on 4 cores)
+# toy survey on a CPU: make the data, then train 300 steps (a smoke test, several minutes on 4 cores)
 python -m galaxy_counter.data.synthetic --out outputs/toy/toy_survey.h5
 python -m galaxy_counter.training.train --config configs/train_toy.yaml
 
@@ -115,6 +115,9 @@ Every constructor argument except `concat_conditioning` (which must stay `False`
 this table. A new constructor argument can be set from a config only after it is added to
 `DEFAULTS["model"]`.
 
+For reference, the published HSC x Legacy checkpoint is the best (lowest `val/loss`) checkpoint of
+its run, reached at step 87,000 (epoch 228); the config's nominal budget is 375,000 steps per GPU.
+
 ### `trainer`
 
 | Key | Default | Toy | Meaning |
@@ -130,6 +133,7 @@ this table. A new constructor argument can be set from a config only after it is
 | `checkpoint_every_n_steps` | `1000` | `100` | Cadence of the `latest` checkpoint. |
 | `num_sanity_val_steps` | `0` | | Validation batches run before training starts. |
 | `gradient_clip_val` | `null` | | Gradient clipping; `null` = none. |
+| `enable_progress_bar` | `true` | | Lightning's progress bar; set `false` in notebooks and batch logs. |
 
 ### `logger`
 
@@ -211,7 +215,7 @@ Training is step-based. The CLI sets Lightning's `max_steps` to `num_steps / n_d
 when `scale_steps_by_devices` is true (default) and to `num_steps` otherwise. `n_devices`
 is `devices` when it is an integer, its length when it is a list, the number of visible GPUs
 (`torch.cuda.device_count()`) for `-1` or `auto` when CUDA is available and the accelerator is
-`auto` or `gpu`, and 1 otherwise. On a CPU use `devices: 1`.
+`auto`, `gpu` or `cuda`, and 1 otherwise. On a CPU use `devices: 1`.
 `max_steps` counts optimizer steps of each process. Each process draws its own batch of
 `batch_size`, so the global batch is `batch_size x n_devices`; with scaling on, the total
 number of training samples stays `num_steps x batch_size` whatever the GPU count.
@@ -356,7 +360,7 @@ toy command.
 
 | Setting | What to expect |
 |---|---|
-| Toy config, 4 CPU cores | 0.7-0.9 steps/s; about 6 minutes for 300 steps; about 2 GB RAM. |
+| Toy config, 4 CPU cores | Several minutes for 300 steps; about 2 GB RAM. A smoke test: train longer (on a GPU) before you read probes. |
 | Paper model | About 183M parameters. |
 | `precomputed` RAM | `(2 + max_neighbors) x C x H x W x 4` bytes per sample: about 0.26 MB with the paper settings, so up to about 27 GB for the 103,741 cross-matched objects, **per GPU process**. The template asks for 200 GB for 4 processes. |
 | `neighbors_ram` RAM | About 430 GB of raw images per process for the full file. |

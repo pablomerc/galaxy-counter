@@ -50,3 +50,16 @@ def test_toy_training_end_to_end(generic_h5, tmp_path):
     trainer = train.main(["--config", "configs/train_toy.yaml", *[a for o in resume for a in ("--set", o)]])
     assert trainer.global_step == 3
     assert len(list((tmp_path / "toy").iterdir())) == 2
+
+
+def test_failed_run_does_not_leak_its_run_stamp(generic_h5, tmp_path, monkeypatch):
+    import os
+
+    monkeypatch.delenv("GALAXY_COUNTER_RUN_STAMP", raising=False)
+    monkeypatch.delenv("SLURM_NTASKS", raising=False)
+    bad = ["--config", "configs/train_toy.yaml", "--set", f"data.path={generic_h5}", "--set", "data.val_ratio=0.25",
+           "--set", "model.model_channels=24",  # not a multiple of 32: model construction fails after the stamp is chosen
+           "--set", f"run.checkpoint_dir={tmp_path}", "--set", "logger.kind=none"]
+    with pytest.raises(Exception):
+        train.main(bad)
+    assert "GALAXY_COUNTER_RUN_STAMP" not in os.environ

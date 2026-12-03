@@ -111,6 +111,7 @@ DEFAULTS: dict = {
         "checkpoint_every_n_steps": 1000,
         "num_sanity_val_steps": 0,
         "gradient_clip_val": None,
+        "enable_progress_bar": True,   # false for notebooks and batch logs
     },
     "logger": {
         "kind": "wandb",   # wandb | csv | none
@@ -223,7 +224,7 @@ def build_datasets(data_cfg: dict, seed: int):
 
 def _is_global_rank_zero() -> bool:
     """True in the process that should write files (works before Lightning sets up DDP)."""
-    for var in ("RANK", "SLURM_PROCID", "LOCAL_RANK"):
+    for var in ("RANK", "LOCAL_RANK", "SLURM_PROCID"):
         if var in os.environ:
             return int(os.environ[var]) == 0
     return True
@@ -307,58 +308,61 @@ def main(argv=None):
     val_loader = DataLoader(val_ds, shuffle=False, **loader_kw)
 
     run_dir, stamp_set_here = _run_dir(Path(run["checkpoint_dir"] or paths.get("checkpoint_dir")) / run["name"])
-    run_dir.mkdir(parents=True, exist_ok=True)
-    if cfg["model"]["figures_dir"] is None:
-        cfg["model"]["figures_dir"] = str(run_dir / "figures")
-    if _is_global_rank_zero():
-        with open(run_dir / "config.yaml", "w") as f:
-            yaml.safe_dump(cfg, f, sort_keys=False)
-
-    model = build_model(cfg["model"], survey_names)
-
-    kind = lcfg["kind"]
-    if kind == "wandb":
-        from pytorch_lightning.loggers import WandbLogger
-
-        logger = WandbLogger(project=lcfg["project"], name=run["name"], save_dir=str(run_dir),
-                             log_model=False, config=cfg)
-    elif kind == "csv":
-        from pytorch_lightning.loggers import CSVLogger
-
-        logger = CSVLogger(str(run_dir), name="logs")
-    elif kind == "none":
-        logger = False
-    else:
-        raise ValueError(f"unknown logger.kind {kind!r}")
-
-    callbacks = [
-        ModelCheckpoint(dirpath=run_dir / "checkpoints", monitor="val/loss", mode="min", save_top_k=1,
-                        filename="best-epoch={epoch:02d}-step={step}", auto_insert_metric_name=False),
-        ModelCheckpoint(dirpath=run_dir / "checkpoints", every_n_train_steps=tcfg["checkpoint_every_n_steps"],
-                        save_top_k=1, filename="latest-step={step}", auto_insert_metric_name=False),
-    ]
-
-    devices = tcfg["devices"]
-    n_dev = _num_devices(devices, tcfg["accelerator"])
-    max_steps = int(tcfg["num_steps"] / n_dev) if tcfg["scale_steps_by_devices"] else int(tcfg["num_steps"])
-    trainer = pl.Trainer(
-        max_steps=max(1, max_steps),
-        logger=logger,
-        accelerator=tcfg["accelerator"],
-        devices=devices,
-        strategy="ddp_find_unused_parameters_true" if n_dev > 1 else "auto",
-        precision=tcfg["precision"],
-        val_check_interval=tcfg["val_check_interval"],
-        check_val_every_n_epoch=None,
-        limit_val_batches=tcfg["limit_val_batches"],
-        log_every_n_steps=tcfg["log_every_n_steps"],
-        num_sanity_val_steps=tcfg["num_sanity_val_steps"],
-        gradient_clip_val=tcfg["gradient_clip_val"],
-        callbacks=callbacks,
-        default_root_dir=str(run_dir),
-    )
-    print(f"[train] run directory: {run_dir}")
+    # Everything after the stamp is chosen sits in try/finally, so a failure cannot leak the stamp
+    # into a later run in the same process.
     try:
+        run_dir.mkdir(parents=True, exist_ok=True)
+        if cfg["model"]["figures_dir"] is None:
+            cfg["model"]["figures_dir"] = str(run_dir / "figures")
+        if _is_global_rank_zero():
+            with open(run_dir / "config.yaml", "w") as f:
+                yaml.safe_dump(cfg, f, sort_keys=False)
+
+        model = build_model(cfg["model"], survey_names)
+
+        kind = lcfg["kind"]
+        if kind == "wandb":
+            from pytorch_lightning.loggers import WandbLogger
+
+            logger = WandbLogger(project=lcfg["project"], name=run["name"], save_dir=str(run_dir),
+                                 log_model=False, config=cfg)
+        elif kind == "csv":
+            from pytorch_lightning.loggers import CSVLogger
+
+            logger = CSVLogger(str(run_dir), name="logs")
+        elif kind == "none":
+            logger = False
+        else:
+            raise ValueError(f"unknown logger.kind {kind!r}")
+
+        callbacks = [
+            ModelCheckpoint(dirpath=run_dir / "checkpoints", monitor="val/loss", mode="min", save_top_k=1,
+                            filename="best-epoch={epoch:02d}-step={step}", auto_insert_metric_name=False),
+            ModelCheckpoint(dirpath=run_dir / "checkpoints", every_n_train_steps=tcfg["checkpoint_every_n_steps"],
+                            save_top_k=1, filename="latest-step={step}", auto_insert_metric_name=False),
+        ]
+
+        devices = tcfg["devices"]
+        n_dev = _num_devices(devices, tcfg["accelerator"])
+        max_steps = int(tcfg["num_steps"] / n_dev) if tcfg["scale_steps_by_devices"] else int(tcfg["num_steps"])
+        trainer = pl.Trainer(
+            max_steps=max(1, max_steps),
+            logger=logger,
+            accelerator=tcfg["accelerator"],
+            devices=devices,
+            strategy="ddp_find_unused_parameters_true" if n_dev > 1 else "auto",
+            precision=tcfg["precision"],
+            val_check_interval=tcfg["val_check_interval"],
+            check_val_every_n_epoch=None,
+            limit_val_batches=tcfg["limit_val_batches"],
+            log_every_n_steps=tcfg["log_every_n_steps"],
+            num_sanity_val_steps=tcfg["num_sanity_val_steps"],
+            gradient_clip_val=tcfg["gradient_clip_val"],
+            enable_progress_bar=tcfg["enable_progress_bar"],
+            callbacks=callbacks,
+            default_root_dir=str(run_dir),
+        )
+        print(f"[train] run directory: {run_dir}")
         trainer.fit(model, train_loader, val_loader, ckpt_path=run["resume_from"])
     finally:
         if stamp_set_here:
