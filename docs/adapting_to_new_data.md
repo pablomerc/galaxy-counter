@@ -16,7 +16,7 @@ Background: [architecture.md](architecture.md) (the model),
 | 1 | Collect paired observations | your own code |
 | 2 | Bring both instruments to a common format | your own code; `data/preprocessing.py`, `data/transforms.py` as reference |
 | 3 | Build the same-instrument neighbour index | `galaxy_counter.data.neighbor_index` |
-| 4 | Write one HDF5 file | `h5py` (example below) |
+| 4 | Write one HDF5 file | `galaxy_counter.data.generic.save_generic_h5` (example below) |
 | 5 | Check the file | `python -m galaxy_counter.data.generic --check FILE` |
 | 6 | Choose the normalisation | `data.norm: auto` or `compute_norm_stats` |
 | 7 | Configure, smoke-test and train | `python -m galaxy_counter.training.train` |
@@ -266,7 +266,8 @@ Copy `configs/train_toy.yaml` to `configs/train_mydata.yaml` and change:
 | `model.in_channels`, `cond_channels`, `image_size` | `C`, `C`, `H` |
 | `model.model_channels`, `channel_mult`, `layers_per_block` | toy: `32`, `[1, 2, 2, 2]`, `1`; paper: `128`, `[1, 2, 4, 4]`, `2` (about 183M parameters). `model_channels` must be a multiple of 32; `channel_mult` needs exactly 4 entries |
 | `model.cross_attention_dim` | token width `D` (paper: 16, so 4 tokens x 16 = 64 numbers per image at 48 px) |
-| `model.lr`, `model.lr_schedule` | e.g. `1.0e-4` and `cosine`. Write `1.0e-4`, not `1e-4` (YAML reads `1e-4` as a string). Do not use `paper` ([why](training.md#learning-rate-schedule)) |
+| `model.lr`, `model.lr_schedule` | e.g. `1.0e-4` and `cosine` (the toy config's values). Write `1.0e-4`, not `1e-4` (YAML reads `1e-4` as a string). Do not use `paper` ([why](training.md#learning-rate-schedule)) |
+| `model.encoder_zero_init_last` | the toy config sets `false`, because its 32 px stamps give one token; delete the line to get the paper default `true`, or keep `false`. Either way, build the untrained baseline with the same setting ([architecture.md](architecture.md#encoder-initialisation-zero_init_last)) |
 | `trainer.num_steps`, `devices`, `precision` | your budget; `bf16-mixed` on recent GPUs, `32-true` on CPUs |
 
 ```yaml
@@ -406,6 +407,6 @@ Error messages (GroupNorm, unknown keys, shapes, BatchNorm): [training.md](train
 - [ ] Neighbours from rows with that instrument's image, never self, nearest first; sanity check passed
 - [ ] `python -m galaxy_counter.data.generic --check FILE` prints `OK`
 - [ ] Normalisation: `auto` records the measured values in the run's `config.yaml`; evaluate with those
-- [ ] Config copied from `configs/train_toy.yaml`; channels, `image_size`, model size, `max_neighbors`, `lr_schedule: cosine` set
+- [ ] Config copied from `configs/train_toy.yaml`; channels, `image_size`, model size, `max_neighbors`, `lr_schedule: cosine`, `encoder_zero_init_last` set
 - [ ] `--dry-run` and a 20-step smoke run pass before the real run
 - [ ] Probe table against an untrained baseline, plus the random-neighbours control

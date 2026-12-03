@@ -206,7 +206,10 @@ OK
 this layout: 1,000 pairs, 500 A-only and 500 B-only rows, 3 channels, 32x32, K = 10,
 `survey_names = ["survey_a", "survey_b"]`. It also writes `ra`, `dec`, `field`, the true physics
 (`true_size`, `true_axis_ratio`, `true_theta`, `true_log_flux`, `true_colour`) and per-object
-conditions (`psf_a`, `psf_b`, `noise_a`, `noise_b`). The images are stored range-compressed,
+conditions (`psf_a`, `psf_b`, `noise_a`, `noise_b`). The per-field noise is kept low on
+purpose (`noise_a` 0.005-0.03, `noise_b` 0.01-0.06 in rendered-flux units), so the images are
+signal-dominated: when pixel noise dominates the target, the flow-matching loss gives little
+reward for using the physics encoder. The images are stored range-compressed,
 `0.1 * arcsinh(x / 0.1)` of the rendered fluxes, and the softening is recorded in the file
 attribute `asinh_softening` (0.1). From Python, `write_generic_h5(path, asinh_softening=s)`
 sets another softening, and `asinh_softening=None` stores linear fluxes (attribute -1.0); the

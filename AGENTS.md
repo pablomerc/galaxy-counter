@@ -68,7 +68,7 @@ in one direction only.
 | `src/galaxy_counter/models/flow_matching.py` | `ResNetEncoder`, `ConditionalFlowMatchingModule` (forward, loss, sampling, validation hooks, optimiser), `load_checkpoint` |
 | `src/galaxy_counter/models/double_train_fm_neighbors.py` | alias of `flow_matching.py` for old imports |
 | `src/galaxy_counter/training/train.py` | config-driven training CLI: `DEFAULTS`, `load_config`, `build_datasets`, `build_model`, `main` |
-| `src/galaxy_counter/data/generic.py` | any two instruments: `GenericNeighborsDataset`, `GenericPairsDataset`, `compute_norm_stats`, `check_generic_h5` (`--check` CLI) |
+| `src/galaxy_counter/data/generic.py` | any two instruments: `GenericNeighborsDataset`, `GenericPairsDataset`, `save_generic_h5`, `compute_norm_stats`, `check_generic_h5` (`--check` CLI) |
 | `src/galaxy_counter/data/neighbor_index.py` | `sky_neighbors` (sky kNN within a radius), `group_neighbors` (same exposure/night/tile) |
 | `src/galaxy_counter/data/synthetic.py` | toy surveys: `write_generic_h5`, `write_hsc_legacy_h5` (CLI) |
 | `src/galaxy_counter/data/neighbors.py` | HSC x Legacy datasets (`NeighborsDataset`, `NeighborsDatasetRawRAM`, `NeighborsPrecomputedDataset`, `NeighborsSimpleDataset`), `collate_neighbors`, `simple_collate`, `preprocess_raw_image` |
@@ -143,8 +143,9 @@ python -m galaxy_counter.training.train --config configs/train_toy.yaml \
 With the default `checkpoint_dir`, the smoke run ends with
 `outputs/checkpoints/toy-smoke/<timestamp>/checkpoints/latest-step=20.ckpt` and a `config.yaml`
 next to `checkpoints/`. For a change aimed at your own data, repeat steps 2 to 4 with your
-config and file. The full toy config (300 steps) takes about 6 minutes on 4 CPU cores and
-about 2 GB of RAM. On a shared login node, run training (even the smoke run) in a batch or
+config and file. The full toy config (300 steps) takes several minutes on 4 CPU cores and
+about 2 GB of RAM; it is a smoke test of the pipeline, too short to expect the latents to
+separate. On a shared login node, run training (even the smoke run) in a batch or
 interactive job if the site asks for that.
 
 ## Invariants and contracts
@@ -227,10 +228,11 @@ generic random CNN).
 
 The switch is the config key `model.encoder_zero_init_last` (the constructor argument of the
 same name): `true` (default) is the paper behaviour; `false` starts with all residual branches
-active, e.g. `--set model.encoder_zero_init_last=false`. Checkpoints that do not store the key
-(the paper checkpoints) load with `true`. An untrained twin built from `model.hparams`, and the
-one `prepare_embeddings` builds, copies the trained model's setting. The contrastive baseline
-always uses the timm default. Report which setting you used.
+active, e.g. `--set model.encoder_zero_init_last=false`. `configs/train_toy.yaml` sets `false`
+(its 32 px stamps give one token); `configs/train_paper.yaml` keeps `true`. Checkpoints that
+do not store the key (the paper checkpoints) load with `true`. An untrained twin built from
+`model.hparams`, and the one `prepare_embeddings` builds, copies the trained model's setting.
+The contrastive baseline always uses the timm default. Report which setting you used.
 
 Measured effect of the switch:
 

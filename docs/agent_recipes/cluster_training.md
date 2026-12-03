@@ -62,8 +62,9 @@ time limit, and the site's rules for login nodes.
   Multi-node training needs a code change in `training/train.py`.
 - All processes of one run share one run directory. Under `srun` with one task per GPU (the
   template) it is `<checkpoint_dir>/<run.name>/job<SLURM_JOB_ID>.<SLURM_STEP_ID>/`; when a single
-  process starts the others, it is the start time `YYYY-MM-DD_HHMMSS`. Only rank 0 writes
-  `config.yaml`.
+  process starts the others, it is the start time `YYYY-MM-DD_HHMMSS` (with `_1`, `_2`, ... if
+  that directory exists). Only rank 0 writes `config.yaml`; with `data.norm: auto` it records the
+  measured normalisation there.
 
 ## AMD GPUs (ROCm)
 

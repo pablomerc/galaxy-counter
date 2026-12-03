@@ -92,7 +92,7 @@ field to field. Run these from the repository root (the config uses relative pat
 python -m galaxy_counter.data.synthetic            # -> outputs/toy/toy_survey.h5
 python -m galaxy_counter.data.generic --check outputs/toy/toy_survey.h5   # optional sanity check
 
-# 2. train a small model: 300 steps, about 6 minutes on 4 CPU cores, about 2 GB RAM
+# 2. train a small model: 300 steps, several minutes on 4 CPU cores, about 2 GB RAM
 python -m galaxy_counter.training.train --config configs/train_toy.yaml
 #    checkpoints, config.yaml, figures and CSV logs -> outputs/checkpoints/toy/<timestamp>/
 
@@ -100,9 +100,15 @@ python -m galaxy_counter.training.train --config configs/train_toy.yaml
 pytest
 ```
 
+The 300 steps check that the pipeline runs end to end; they are too few to expect the
+probes to show a clear split between the two latents. [Notebook 01](notebooks/01_quickstart.ipynb)
+trains longer on a GPU and compares the probes with an untrained twin; on the command line, raise
+`trainer.num_steps`.
+
 The toy writer stores its images range-compressed (`0.1 * arcsinh(x / 0.1)`), as your own
 data should be: without compression, bright galaxy cores sit tens of standard deviations above the
-background and training is unstable. See [docs/data_format.md](docs/data_format.md#3-generic-two-instrument-layout).
+background and training is unstable. Its noise levels are low on purpose, so the images are
+signal-dominated. See [docs/data_format.md](docs/data_format.md#3-generic-two-instrument-layout).
 
 Any config key can be overridden from the command line, e.g.
 `--set trainer.num_steps=50`, and `--dry-run` prints the resolved config without
@@ -112,7 +118,7 @@ training. See [docs/training.md](docs/training.md).
 
 | Notebook | What it shows |
 |---|---|
-| [01_quickstart](notebooks/01_quickstart.ipynb) | Toy survey, train on a CPU, reconstructions, probes, re-observe objects under other conditions |
+| [01_quickstart](notebooks/01_quickstart.ipynb) | Toy survey, a short training (GPU, or a smoke test on a CPU), reconstructions, probes, latent maps, re-observe objects under other conditions |
 | [02_architecture_tour](notebooks/02_architecture_tour.ipynb) | Each model component with its tensor shapes, the loss and sampling |
 | [03_bring_your_own_data](notebooks/03_bring_your_own_data.ipynb) | Arrays -> generic HDF5 -> neighbour index -> check -> train -> probes |
 | [04_pretrained_hsc_legacy](notebooks/04_pretrained_hsc_legacy.ipynb) | The paper checkpoint on real HSC/Legacy stamps (needs the data and the checkpoint) |
@@ -177,8 +183,9 @@ The paper config uses `lr_schedule: cosine` (the default). The published runs us
 epoch boundary. Set `lr_schedule: paper` only to reproduce them exactly. Details in
 [docs/training.md](docs/training.md).
 
-Each run writes to one directory, `<checkpoint_dir>/<run.name>/<YYYY-MM-DD_HHMMSS>/`, or
-`.../job<SLURM_JOB_ID>.<step>/` when `srun` starts one task per GPU. A stopped run continues
+Each run writes to one directory, `<checkpoint_dir>/<run.name>/<YYYY-MM-DD_HHMMSS>/` (with a
+suffix `_1`, `_2`, ... if that directory exists), or `.../job<SLURM_JOB_ID>.<step>/` when `srun`
+starts one task per GPU; rank 0 writes the resolved `config.yaml` there. A stopped run continues
 from a checkpoint with `--set run.resume_from=<run dir>/checkpoints/latest-step=N.ckpt`:
 weights, optimiser, step and learning-rate schedule are restored, and the continuation gets a
 new run directory. Keep the rest of the config, including `trainer.num_steps`, unchanged

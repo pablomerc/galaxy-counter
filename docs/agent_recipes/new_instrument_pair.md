@@ -36,17 +36,16 @@ No change to `src/` is needed: you write one HDF5 file in the generic layout and
    # nb_a = group_neighbors(exposure_a, 20, candidate_mask=has_a)
    ```
    Pick a radius inside which PSF and depth barely change (the paper used 0.05 deg).
-4. **Write the file** (keep image datasets uncompressed: training reads random rows):
+4. **Write the file** with `save_generic_h5` (it writes uncompressed image datasets, which
+   suits training's random row reads):
    ```python
-   import h5py, numpy as np
-   with h5py.File("data/my_pairs.h5", "w") as f:
-       f.attrs["survey_names"] = ["inst_a", "inst_b"]    # two different names, order = (A, B)
-       for key, val in dict(images_a=images_a, images_b=images_b, has_a=has_a, has_b=has_b,
-                            neighbor_idx_a=nb_a, neighbor_idx_b=nb_b).items():
-           f.create_dataset(key, data=val)
-       for name, col in labels.items():                  # any (N,) numeric column = probe label
-           f.create_dataset(name, data=np.asarray(col))
+   from galaxy_counter.data.generic import save_generic_h5
+   save_generic_h5("data/my_pairs.h5", images_a, images_b, nb_a, nb_b, has_a=has_a, has_b=has_b,
+                   survey_names=("inst_a", "inst_b"),   # two different names, order = (A, B)
+                   labels=labels)                       # {name: (N,) numeric array} = probe labels
    ```
+   Writing the same datasets with plain `h5py` also works
+   ([data_format.md](../data_format.md#3-generic-two-instrument-layout)).
 5. **Check it.** Fix every `error` before going on:
    ```bash
    python -m galaxy_counter.data.generic --check data/my_pairs.h5
@@ -57,8 +56,11 @@ No change to `src/` is needed: you write one HDF5 file in the generic layout and
    (paper 5, at most your stored K); `model.in_channels` and `model.cond_channels` to `C`,
    `model.image_size` to `H`. For a paper-size model use `model_channels: 128`,
    `channel_mult: [1, 2, 4, 4]`, `layers_per_block: 2`, `cross_attention_dim: 16`,
-   `lr: 1.0e-4`. Set `trainer.num_steps`, `devices`, `precision` (`bf16-mixed` on recent GPUs,
-   `32-true` on CPUs) and `logger.kind` (`csv` needs nothing extra).
+   `lr: 1.0e-4` (the toy config already has `lr: 1.0e-4` and `lr_schedule: cosine`). The toy
+   config also sets `encoder_zero_init_last: false` for its 32 px stamps; delete that line to
+   use the paper default `true`, or keep it, and report which you used. Set
+   `trainer.num_steps`, `devices`, `precision` (`bf16-mixed` on recent GPUs, `32-true` on CPUs)
+   and `logger.kind` (`csv` needs nothing extra).
 7. **Dry run and smoke train** (CPU is fine):
    ```bash
    python -m galaxy_counter.training.train --config configs/train_mydata.yaml --dry-run

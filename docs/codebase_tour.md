@@ -91,7 +91,8 @@ columns as labels). No survey-specific preprocessing.
   same item contract as `NeighborsDataset`; `neighbor_rows(idx)`, `labels(keys)`.
   `random_neighbors=True` is the random-pairs ablation.
 - `GenericPairsDataset` (both views of each anchor, for embedding), `compute_norm_stats`
-  (per-instrument mean and std over 2,000 random rows), `survey_names_of`.
+  (per-instrument mean and std over 2,000 random rows), `survey_names_of`, `save_generic_h5`
+  (writes NumPy arrays in this layout).
 - `check_generic_h5`: validates a file (shapes, `-1` padding, self-neighbours, NaNs, anchors).
 - Used by `training.train` (`data.mode: generic`), `shards_save --mode generic`,
   `downstream.embed`, `umap_latents`. CLI: `python -m galaxy_counter.data.generic --check FILE`
@@ -104,8 +105,9 @@ columns as labels). No survey-specific preprocessing.
 
 **`data/synthetic.py`**: toy surveys with known physics (size, axis ratio, angle, flux, colour)
 and per-field conditions (PSF width, noise). `write_generic_h5` (generic layout, default 32x32,
-3 channels, names `survey_a`/`survey_b`; images stored as `0.1 * arcsinh(x / 0.1)` by default,
-`asinh_softening=None` for linear fluxes, the value kept in the file attribute `asinh_softening`)
+3 channels, names `survey_a`/`survey_b`; low per-field noise, so the images are signal-dominated;
+images stored as `0.1 * arcsinh(x / 0.1)` by default, `asinh_softening=None` for linear fluxes,
+the value kept in the file attribute `asinh_softening`)
 and `write_hsc_legacy_h5` (a miniature of the real file: same keys, raw units, catalogue column
 names). Used by `tests/conftest.py`, notebooks, quickstart.
 CLI: `python -m galaxy_counter.data.synthetic [--out PATH] [--layout generic|hsc_legacy] [--n-pairs N] [--seed 0]`
@@ -149,7 +151,9 @@ last) and `val_neighbors.vds` (the last shard); the VDS stores absolute shard pa
   channels `model_channels * channel_mult`). Methods: `forward`, `compute_loss`, `training_step`,
   `validation_step`, `sample` (Euler integration from Gaussian noise), `compute_mse`,
   `on_validation_epoch_end` (sample grids, `val/mse*`, UMAP), `plot_latent_space`,
-  `configure_optimizers`. Constructor defaults: `lr_schedule="cosine"`, `lambda_geometric=0.0`, `encoder_zero_init_last=True`, `survey_names=("hsc", "legacy")`.
+  `configure_optimizers`. Constructor defaults: `lr_schedule="cosine"`, `lambda_geometric=0.0`,
+  `encoder_zero_init_last=True`, `survey_names=("hsc", "legacy")` (the training CLI has the same
+  defaults for the first three; it takes `survey_names` from the dataset).
   `concat_conditioning=True` raises.
 - `load_checkpoint(path, map_location="cpu", strict=True, **overrides)`: loads in eval mode,
   including the paper checkpoints trained with the research code (extra hyperparameters are
@@ -165,8 +169,9 @@ and `--module double_train_fm_neighbors.py` keep working.
 `model`, `trainer`, `logger`), `load_config` (DEFAULTS, then YAML, then `--set` overrides;
 unknown keys raise `KeyError`), `build_datasets`, `build_model`, `main`.
 
-Helpers: `_run_dir` (one run directory per run, shared by all DDP ranks: a start-time stamp
-passed to child processes through `GALAXY_COUNTER_RUN_STAMP`, or `job<SLURM_JOB_ID>.<step>`
+Helpers: `_run_dir` (one run directory per run, shared by all DDP ranks: a start-time stamp,
+made unique with `_1`, `_2`, ... if needed and passed to child processes through
+`GALAXY_COUNTER_RUN_STAMP`, or `job<SLURM_JOB_ID>.<step>`
 under multi-task `srun`), `_is_global_rank_zero` (only rank 0 writes `config.yaml`) and
 `_num_devices` (`devices: -1` or `auto` count the visible GPUs).
 
@@ -239,7 +244,7 @@ A dual encoder trained only with contrastive losses, on the same pre-baked batch
 | File | Purpose |
 |---|---|
 | `configs/train_paper.yaml` | paper model: 48x48, 4 channels, `model_channels` 128, `channel_mult` [1, 2, 4, 4], `cross_attention_dim` 16, `lambda_geometric` 0, batch 64, 1.5M steps split over 4 GPUs, bf16-mixed, `data.mode: precomputed`, W&B. Sets `lr_schedule: cosine`; the published runs used `paper` |
-| `configs/train_toy.yaml` | toy survey: 32x32, 3 channels, `model_channels` 32, 300 steps, 1 device, 32-bit, CSV logger, `num_umap_batches: 0` |
+| `configs/train_toy.yaml` | toy survey: 32x32, 3 channels, `model_channels` 32, lr 1e-4 with `lr_schedule: cosine`, `encoder_zero_init_last: false`, 300 steps (a smoke test), 1 device, 32-bit, CSV logger, `num_umap_batches: 0` |
 | `configs/paths.example.yaml` | every paths key with placeholders; copy to `configs/paths.yaml` |
 | `scripts/run_neighbors_train.sh` | `training.train --config ${CONFIG:-configs/train_paper.yaml} "$@"` |
 | `scripts/slurm_train.sbatch` | one node, 4 GPUs, `srun` the training CLI; sets `TORCH_BLAS_PREFER_HIPBLASLT=0` for AMD |
@@ -343,7 +348,7 @@ schedules; the UMAP test is skipped without `umap-learn`.
 
 | File | Covers |
 |---|---|
-| `test_data.py` | `NeighborsDataset` contract (anchor count, parity, shapes, masks vs `num_same_instrument`); `NeighborsSimpleDataset` metadata; `GenericNeighborsDataset` (names, neighbours exclude self and need the view, random neighbours, labels); `sky_neighbors` and `group_neighbors`; `check_generic_h5` flags a self-neighbour |
+| `test_data.py` | `NeighborsDataset` contract (anchor count, parity, shapes, masks vs `num_same_instrument`); `NeighborsSimpleDataset` metadata; `GenericNeighborsDataset` (names, neighbours exclude self and need the view, random neighbours, labels); `sky_neighbors` and `group_neighbors`; `check_generic_h5` flags a self-neighbour; a `save_generic_h5` file passes the checker and loads |
 | `test_paths.py` | env var beats YAML; old key alias; unset keys explain themselves; unknown key raises |
 | `test_preprocessing.py` | `preprocess_image_v2` shapes; `RangeCompress` round trip; zoom keeps shape |
 | `test_shards.py` | `shards_save` -> `shards_merge` -> `NeighborsPrecomputedDataset` |

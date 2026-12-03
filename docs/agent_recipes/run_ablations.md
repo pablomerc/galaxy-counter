@@ -23,7 +23,7 @@ data, a probe set (labels for physics and for conditions), and compute for sever
 | Geometric loss | `--set model.lambda_geometric=0.3` (paper: 0) | all | adds a Sinkhorn loss between `encoder_1` embeddings of the target and of the other view; needs `pip install -e ".[geometric]"` |
 | LR schedule | `--set model.lr_schedule=paper` (or `cosine`, `linear`, `constant`) | all | `paper` reproduces the published runs, where the LR alternates between `lr` and 0 every epoch |
 | Neighbour count k | `--set data.max_neighbors=1` (or 3, 10, ...) | `generic`, `neighbors`, `neighbors_ram`; shards: re-bake with `shards_save --max-neighbors` | how many same-condition images the instrument encoder needs; the sequence has `(1+k)*S` tokens |
-| Encoder init | `--set model.encoder_zero_init_last=false` (paper: `true`) | all | whether timm's zero-initialised residual branches slow the encoders down ([AGENTS.md](../../AGENTS.md#encoder-initialisation-zero_init_last)) |
+| Encoder init | `--set model.encoder_zero_init_last=false` (paper: `true`; if your config sets `false`, as `configs/train_toy.yaml` does, flip it to `true`) | all | whether timm's zero-initialised residual branches slow the encoders down ([AGENTS.md](../../AGENTS.md#encoder-initialisation-zero_init_last)) |
 | Untrained baseline | no training | all | how much random convolutional features already carry |
 | Pixel baseline | `prepare_pixel_baseline`, `train_probes_pixel_baseline` | HSC x Legacy | whether the instrument latent beats per-channel mean and std of the pixels |
 | Contrastive baseline | `python -m galaxy_counter.baselines.contrastive.train` | pre-baked shards (built for HSC x Legacy; 4 channels hard-coded) | two ResNet-18 encoders (pooled, 256-d) trained with contrastive losses instead of generation |
@@ -38,10 +38,13 @@ python -m galaxy_counter.training.train --config $CFG --set run.name=geom0.3 --s
 python -m galaxy_counter.training.train --config $CFG --set run.name=k1 --set data.max_neighbors=1
 python -m galaxy_counter.training.train --config $CFG --set run.name=lr-paper --set model.lr_schedule=paper
 python -m galaxy_counter.training.train --config $CFG --set run.name=init-active --set model.encoder_zero_init_last=false
+# if $CFG already sets encoder_zero_init_last: false (configs/train_toy.yaml does), the line
+# above repeats the base run; flip it instead: --set model.encoder_zero_init_last=true
 ```
 
-On a cluster, submit each line as its own job (`sbatch scripts/slurm_train.sbatch --set ...`).
-Check each one first with `--dry-run`.
+On a cluster, submit each line as its own job
+(`CONFIG=$CFG sbatch scripts/slurm_train.sbatch --set ...`; without `CONFIG` the template
+trains `configs/train_paper.yaml`). Check each one first with `--dry-run`.
 
 Notes per ablation:
 
@@ -52,7 +55,8 @@ Notes per ablation:
   `cosine` at the same `num_steps`.
 - **Encoder init.** `--set model.encoder_zero_init_last=false` starts both encoders with
   their residual branches active, so an untrained encoder already sees the whole stamp; the
-  default `true` is the paper behaviour. The setting is stored in the checkpoint, so an
+  default `true` is the paper behaviour. A config copied from `configs/train_toy.yaml` already
+  sets `false`; there the ablation is `true`. The setting is stored in the checkpoint, so an
   untrained twin built from `model.hparams` (and the one `prepare_embeddings` builds) uses it
   too. Use the same setting for the untrained baseline, since it decides what an untrained
   encoder sees.
