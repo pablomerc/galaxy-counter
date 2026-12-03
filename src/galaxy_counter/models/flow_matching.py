@@ -35,14 +35,20 @@ class ResNetEncoder(nn.Module):
         in_channels: int = 4,
         cross_attention_dim: int = 256,
         pretrained: bool = False,
+        zero_init_last: bool = True,
     ):
         super().__init__()
 
+        # timm's default zero_init_last=True starts every residual branch at zero, so an
+        # untrained encoder is a stem conv plus strided 1x1 convs that sample a sparse grid
+        # of input pixels; training has to grow the branches before the encoder "sees" the
+        # whole stamp. zero_init_last=False starts with the full receptive field.
         self.backbone = timm.create_model(
             'resnet18',
             pretrained=pretrained,
             features_only=True,
             out_indices=(2, 3, 4),  # Get features from layer2, layer3, layer4
+            zero_init_last=zero_init_last,
         )
 
         if in_channels != 3:
@@ -113,6 +119,7 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
         # Conditioning params
         cross_attention_dim: int = 256, # cross-attention mode (conditionning mode). must match the resnet encoder cross att dim and the unet encoding dim
         pretrained_encoder: bool = False, # load pretrained imagenet weights
+        encoder_zero_init_last: bool = True, # timm default (paper); False = residual branches active from step 0
         concat_conditioning: bool = False, # if true -> no encoder, conditioning is concatenated as extra channels to the input
         # Optimization params
         lr: float = 1e-4,
@@ -171,12 +178,14 @@ class ConditionalFlowMatchingModule(pl.LightningModule):
                 in_channels=cond_channels,
                 cross_attention_dim=cross_attention_dim,
                 pretrained=pretrained_encoder,
+                zero_init_last=encoder_zero_init_last,
             )
 
             self.encoder_2 = ResNetEncoder(
                 in_channels=cond_channels,
                 cross_attention_dim=cross_attention_dim,
                 pretrained=pretrained_encoder,
+                zero_init_last=encoder_zero_init_last,
             )
 
             self.velocity_model = UNet2DConditionModel(

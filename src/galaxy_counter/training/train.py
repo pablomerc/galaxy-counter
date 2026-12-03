@@ -33,6 +33,7 @@ import copy
 import datetime
 import inspect
 import json
+import os
 from pathlib import Path
 
 import torch
@@ -48,8 +49,12 @@ DEFAULTS: dict = {
     "run": {
         "name": "neighbours-48x48-zdim16",
         "seed": 42,
-        # Checkpoints go to <checkpoint_dir>/<name>/<timestamp>/; null = paths 'checkpoint_dir'.
+        # Checkpoints go to <checkpoint_dir>/<name>/<stamp>/; null = paths 'checkpoint_dir'.
+        # <stamp> is the start time, or job<SLURM_JOB_ID>.<step> for multi-task srun launches.
         "checkpoint_dir": None,
+        # A checkpoint to resume from (weights, optimizer, step count and LR schedule),
+        # e.g. .../checkpoints/latest-step=12000.ckpt. The resumed run gets a new run directory.
+        "resume_from": None,
     },
     "data": {
         # precomputed   : pre-baked batches (galaxy_counter.data.shards_save / shards_merge)
@@ -78,6 +83,8 @@ DEFAULTS: dict = {
         "attention_head_dim": 8,
         "cross_attention_dim": 16,
         "pretrained_encoder": False,
+        # timm's default (paper): residual branches start at zero; false = active from step 0.
+        "encoder_zero_init_last": True,
         "lr": 1.0e-4,
         "lr_schedule": "cosine",     # "paper" reproduces the published runs exactly (see docs/training.md)
         "num_sample_images": 10,
@@ -191,6 +198,7 @@ def build_datasets(data_cfg: dict, seed: int):
         if norm == "auto":
             norm = compute_norm_stats(path)
             print(f"[data] measured normalization: {json.dumps(norm)}")
+            data_cfg["norm"] = {k: [float(v[0]), float(v[1])] for k, v in norm.items()}  # recorded in config.yaml
         dataset = GenericNeighborsDataset(
             path,
             max_neighbors=data_cfg["max_neighbors"],
@@ -212,6 +220,48 @@ def build_datasets(data_cfg: dict, seed: int):
 
 
 # --------------------------------------------------------------------------- main
+
+def _is_global_rank_zero() -> bool:
+    """True in the process that should write files (works before Lightning sets up DDP)."""
+    for var in ("RANK", "SLURM_PROCID", "LOCAL_RANK"):
+        if var in os.environ:
+            return int(os.environ[var]) == 0
+    return True
+
+
+def _run_dir(base: Path) -> tuple[Path, bool]:
+    """Run directory shared by every DDP process of one run. Returns (path, set_env_here).
+
+    * ``srun`` with several tasks (one per GPU): every task computes ``job<id>.<step>``.
+    * one process (Lightning then launches the other GPU processes itself): a timestamp,
+      made unique if needed, passed to the children through GALAXY_COUNTER_RUN_STAMP.
+    """
+    stamp = os.environ.get("GALAXY_COUNTER_RUN_STAMP")
+    if stamp:
+        return base / stamp, False
+    if int(os.environ.get("SLURM_NTASKS", "1")) > 1 and "SLURM_JOB_ID" in os.environ:
+        return base / f"job{os.environ['SLURM_JOB_ID']}.{os.environ.get('SLURM_STEP_ID', '0')}", False
+    stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    candidate, i = stamp, 1
+    while (base / candidate).exists():
+        candidate, i = f"{stamp}_{i}", i + 1
+    os.environ["GALAXY_COUNTER_RUN_STAMP"] = candidate
+    return base / candidate, True
+
+
+def _num_devices(devices, accelerator) -> int:
+    if devices in (-1, "-1", "auto"):
+        if accelerator in ("auto", "gpu", "cuda") and torch.cuda.is_available():
+            return torch.cuda.device_count()
+        return 1
+    if isinstance(devices, int):
+        return devices
+    if isinstance(devices, str) and devices.strip().isdigit():
+        return int(devices)
+    if isinstance(devices, (list, tuple)):
+        return len(devices)
+    return 1
+
 
 def build_model(model_cfg: dict, survey_names):
     from galaxy_counter.models.flow_matching import ConditionalFlowMatchingModule
@@ -256,13 +306,13 @@ def main(argv=None):
     train_loader = DataLoader(train_ds, shuffle=True, drop_last=True, **loader_kw)
     val_loader = DataLoader(val_ds, shuffle=False, **loader_kw)
 
-    stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
-    run_dir = Path(run["checkpoint_dir"] or paths.get("checkpoint_dir")) / run["name"] / stamp
+    run_dir, stamp_set_here = _run_dir(Path(run["checkpoint_dir"] or paths.get("checkpoint_dir")) / run["name"])
     run_dir.mkdir(parents=True, exist_ok=True)
     if cfg["model"]["figures_dir"] is None:
         cfg["model"]["figures_dir"] = str(run_dir / "figures")
-    with open(run_dir / "config.yaml", "w") as f:
-        yaml.safe_dump(cfg, f, sort_keys=False)
+    if _is_global_rank_zero():
+        with open(run_dir / "config.yaml", "w") as f:
+            yaml.safe_dump(cfg, f, sort_keys=False)
 
     model = build_model(cfg["model"], survey_names)
 
@@ -289,7 +339,7 @@ def main(argv=None):
     ]
 
     devices = tcfg["devices"]
-    n_dev = devices if isinstance(devices, int) else (len(devices) if isinstance(devices, (list, tuple)) else 1)
+    n_dev = _num_devices(devices, tcfg["accelerator"])
     max_steps = int(tcfg["num_steps"] / n_dev) if tcfg["scale_steps_by_devices"] else int(tcfg["num_steps"])
     trainer = pl.Trainer(
         max_steps=max(1, max_steps),
@@ -308,7 +358,11 @@ def main(argv=None):
         default_root_dir=str(run_dir),
     )
     print(f"[train] run directory: {run_dir}")
-    trainer.fit(model, train_loader, val_loader)
+    try:
+        trainer.fit(model, train_loader, val_loader, ckpt_path=run["resume_from"])
+    finally:
+        if stamp_set_here:
+            os.environ.pop("GALAXY_COUNTER_RUN_STAMP", None)
     return trainer
 
 
