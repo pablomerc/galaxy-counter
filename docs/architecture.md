@@ -160,7 +160,24 @@ contrastive baseline always uses the timm default.
 
 Measured effect of the switch on training and on the probes:
 
-<!-- ZERO-INIT-RESULTS -->
+On the toy survey (32 px stamps, one token per image; 3000 steps, batch 32, lr 1e-4, cosine
+schedule, `lambda_geometric` 0; held-out MLP probe R² on the instrument-A view of 1000 objects):
+
+| | `true` (default) | `false` |
+|---|---|---|
+| untrained physics latent: size / flux / colour | -0.03 / -0.09 / -0.18 | 0.53 / 0.92 / 0.58 |
+| trained physics latent: size / flux / axis ratio / colour | 0.75 / 0.98 / 0.77 / 0.99 | 0.76 / 0.97 / 0.80 / 0.98 |
+| noise level left in the trained physics latent | 0.37 | 0.10 |
+| trained instrument latent: noise level | 0.95 | 0.97 |
+| physics pair distance ratio (trained) | 0.32 | 0.26 |
+
+Both settings learn the physics latent about equally well: training grows the residual
+branches, so the paper default works. `false` leaves less instrument information in the
+physics latent, and it changes the *untrained* baseline completely: with `true` an untrained
+32 px encoder sees only a 6x6 corner of the stamp and carries almost nothing, so always build
+the untrained twin with the same setting as the trained model. The effect on the HSC x Legacy
+model has not been measured; the paper used `true`. (In the same tests, lr 3e-4 diverged with
+either setting, and `lambda_geometric` 0.3 made the physics latent lose information.)
 
 ## Conditioning sequence and masking
 
