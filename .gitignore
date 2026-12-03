@@ -43,3 +43,6 @@ logs/
 configs/paths.yaml
 outputs/
 figures/
+
+# Private notes for the maintainer
+STATUS.md

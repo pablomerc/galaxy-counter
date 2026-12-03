@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the paper below."
+title: "galaxy-counter"
+type: software
+authors:
+  - family-names: Mercader-Perez
+    given-names: Pablo
+repository-code: "https://github.com/pablomerc/galaxy-counter"
+license: MIT
+preferred-citation:
+  type: article
+  title: "Learning What's Real: Disentangling Signal and Measurement Artifacts in Multi-Sensor Data, with Applications to Astrophysics"
+  authors:
+    - family-names: Mercader-Perez
+      given-names: Pablo
+    - family-names: Cuesta-Lazaro
+      given-names: Carolina
+    - family-names: Muthukrishna
+      given-names: Daniel
+    - family-names: Audenaert
+      given-names: Jeroen
+    - family-names: Villar
+      given-names: V. Ashley
+    - family-names: Hogg
+      given-names: David W.
+    - family-names: Huertas-Company
+      given-names: Marc
+    - family-names: Freeman
+      given-names: William T.
+  year: 2026
+  journal: "arXiv preprint"
+  identifiers:
+    - type: other
+      value: "arXiv:2604.09787"
+  url: "https://arxiv.org/abs/2604.09787"
